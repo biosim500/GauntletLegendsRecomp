@@ -1,0 +1,32 @@
+#ifndef GAUNTLET_H
+#define GAUNTLET_H
+
+#include <cstdint>
+#include <memory>
+#include "ultramodern/ultramodern.hpp"
+#include "ultramodern/renderer_context.hpp"
+
+namespace gauntlet {
+    void register_overlays();
+    void install_crash_handler();
+
+    // rdram aliasing for the N64 TLB (gauntlet_memory.cpp)
+    uint8_t* rdram_base();
+    bool map_alias(uint32_t vaddr, uint32_t paddr, uint32_t size);
+    void unmap_alias(uint32_t vaddr, uint32_t size);
+
+    // Input (gauntlet_input.cpp)
+    void poll_input();
+    bool get_input(int controller_num, uint16_t* buttons, float* x, float* y);
+    void set_rumble(int controller_num, bool rumble);
+    ultramodern::input::connected_device_info_t get_connected_device_info(int controller_num);
+
+    // Renderer (gauntlet_render.cpp)
+    std::unique_ptr<ultramodern::renderer::RendererContext> create_render_context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool developer_mode);
+}
+
+// Boot entrypoint used instead of the original boot loader (gauntlet_boot.cpp)
+#include "recomp.h"
+void gauntlet_boot_entry(uint8_t* rdram, recomp_context* ctx);
+
+#endif

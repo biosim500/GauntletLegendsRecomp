@@ -1,0 +1,20 @@
+# Nothing from the game itself: ROMs, the flat image cut from it, the C generated from it, saves.
+*.z64
+*.n64
+*.v64
+*.mpk
+*.mpk.tmp
+recomp/gauntlet_flat.bin
+recomp/RecompiledFuncs/
+recomp/rsp/
+recomp/gauntlet.syms.toml
+recomp/*.log
+
+# Third-party checkouts (pinned commits and local changes are in patches/)
+ext/
+gauntlet-legends/
+
+# Build output
+GauntletRecompiled/build/
+GauntletRecompiled/build.log
+__pycache__/
