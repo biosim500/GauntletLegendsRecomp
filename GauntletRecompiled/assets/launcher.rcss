@@ -1,0 +1,186 @@
+/* Gauntlet Legends: Recompiled launcher. Stone and gold, matching the in-game HUD. */
+
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    font-family: LatoLatin;
+    font-weight: normal;
+    font-size: 17dp;
+    color: #e8dcc0;
+    background-color: #14110d;
+    decorator: image(background.png repeat);
+}
+
+div, p, h1, h2, h3, span.block { display: block; }
+h1 { font-size: 40dp; font-weight: bold; color: #e3b84a; }
+h2 { font-size: 20dp; font-weight: bold; color: #e3b84a; margin: 22dp 0 8dp 0; }
+p { margin: 4dp 0; }
+
+.root {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 28dp;
+    gap: 22dp;
+}
+
+.panel {
+    background-color: #1f1a14f0;
+    border: 2dp #6b5630;
+    border-radius: 6dp;
+}
+
+/* ---- Sidebar ---- */
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 300dp;
+    flex-shrink: 0;
+    padding: 24dp 22dp;
+    box-sizing: border-box;
+}
+.brand { text-align: center; margin-bottom: 26dp; }
+.brand-top { font-size: 15dp; letter-spacing: 5dp; color: #b39a63; }
+.brand-main { font-size: 46dp; font-weight: bold; color: #e3b84a; line-height: 1.0; letter-spacing: 2dp; }
+.brand-sub { font-size: 18dp; letter-spacing: 6dp; color: #e8dcc0; margin-top: 4dp; }
+.brand-rule { height: 2dp; background-color: #6b5630; margin: 16dp 30dp 0 30dp; }
+
+.nav {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 9dp;
+    padding: 9dp 0;
+    text-align: center;
+    font-size: 18dp;
+    font-weight: bold;
+    letter-spacing: 1dp;
+    color: #e8dcc0;
+    border: 2dp #6b5630;
+    border-radius: 4dp;
+    nav: vertical;
+    focus: auto;
+    tab-index: auto;
+}
+.nav:hover, .nav:focus-visible { border-color: #e3b84a; color: #fff3d0; }
+.nav.selected { background-color: #e3b84a; color: #2a1f0a; border-color: #e3b84a; }
+.nav.exit { color: #e0705c; border-color: #a33a2a; margin-top: 14dp; }
+.nav.exit:hover, .nav.exit:focus-visible { border-color: #e0705c; color: #ff9a86; }
+.sidebar-spacer { flex: 1; }
+.version { font-size: 14dp; color: #8a7a5a; margin-top: 12dp; }
+
+/* ---- Content ---- */
+.content {
+    flex: 1;
+    padding: 30dp 38dp;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+.header { display: flex; flex-direction: row; align-items: center; }
+.header h1 { flex: 1; }
+.lead { color: #b39a63; margin: 4dp 0 22dp 0; }
+.muted { color: #8a7a5a; font-size: 15dp; }
+
+.lang { display: flex; flex-direction: row; }
+.lang-btn {
+    padding: 6dp 14dp;
+    border: 2dp #6b5630;
+    font-size: 15dp;
+    color: #b39a63;
+    margin-left: 6dp;
+    border-radius: 4dp;
+    nav: horizontal;
+    focus: auto;
+    tab-index: auto;
+}
+.lang-btn:hover, .lang-btn:focus-visible { border-color: #e3b84a; color: #fff3d0; }
+.lang-btn.selected { background-color: #3a2f1c; color: #e3b84a; border-color: #e3b84a; }
+
+.card {
+    border: 2dp #6b5630;
+    border-radius: 6dp;
+    padding: 18dp 20dp;
+    margin-bottom: 20dp;
+}
+.status-ok { font-size: 21dp; font-weight: bold; color: #9fd36a; }
+.status-missing { font-size: 21dp; font-weight: bold; color: #e0705c; }
+
+.btn {
+    display: inline-block;
+    padding: 8dp 18dp;
+    border: 2dp #6b5630;
+    border-radius: 4dp;
+    color: #e8dcc0;
+    font-weight: bold;
+    margin-top: 12dp;
+    nav: auto;
+    focus: auto;
+    tab-index: auto;
+}
+.btn:hover, .btn:focus-visible { border-color: #e3b84a; color: #fff3d0; }
+
+.start {
+    display: block;
+    text-align: center;
+    padding: 20dp 0;
+    font-size: 27dp;
+    font-weight: bold;
+    letter-spacing: 2dp;
+    background-color: #e3b84a;
+    color: #2a1f0a;
+    border: 2dp #e3b84a;
+    border-radius: 4dp;
+    margin-bottom: 20dp;
+    nav: auto;
+    nav-left: #nav-play;
+    focus: auto;
+    tab-index: auto;
+}
+.start:hover, .start:focus-visible { background-color: #f2cd68; border-color: #fff3d0; }
+.start.disabled { background-color: #3a2f1c; color: #8a7a5a; border-color: #4a3c22; }
+
+.row { display: flex; flex-direction: row; align-items: center; margin-bottom: 14dp; }
+.row-label { width: 230dp; flex-shrink: 0; }
+.row-hint { margin-left: 16dp; color: #8a7a5a; font-size: 15dp; flex: 1; }
+.opts { display: flex; flex-direction: row; flex-wrap: wrap; }
+.opt {
+    padding: 7dp 14dp;
+    margin: 0 8dp 6dp 0;
+    border: 2dp #6b5630;
+    border-radius: 4dp;
+    font-size: 16dp;
+    nav: auto;
+    focus: auto;
+    tab-index: auto;
+}
+.opt:hover, .opt:focus-visible { border-color: #e3b84a; color: #fff3d0; }
+.opt.selected { background-color: #3a2f1c; color: #e3b84a; border-color: #e3b84a; }
+
+.keys { display: flex; flex-direction: row; gap: 40dp; }
+.keys > div { flex: 1; }
+.key-row { display: flex; flex-direction: row; padding: 5dp 0; border-bottom: 1dp #3a2f1c; }
+.key-row .k { width: 200dp; color: #e3b84a; flex-shrink: 0; }
+
+input.range { width: 360dp; height: 22dp; nav: auto; focus: auto; tab-index: auto; }
+input.range slidertrack { height: 6dp; margin-top: 8dp; background-color: #3a2f1c; border-radius: 3dp; }
+input.range sliderbar { width: 20dp; height: 20dp; margin-top: 1dp; background-color: #e3b84a; border-radius: 10dp; }
+input.range:focus-visible sliderbar, input.range sliderbar:hover { background-color: #fff3d0; }
+input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
+.volume-value { width: 60dp; margin-left: 16dp; color: #e3b84a; font-weight: bold; }
+
+scrollbarvertical { width: 10dp; margin-left: 6dp; }
+scrollbarvertical slidertrack { background-color: #2a2318; border-radius: 5dp; }
+scrollbarvertical sliderbar { background-color: #6b5630; border-radius: 5dp; }
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
+/* Keyboard and gamepad focus: a bright frame, distinct from "selected". */
+.nav:focus-visible, .btn:focus-visible, .opt:focus-visible, .lang-btn:focus-visible {
+    border-color: #fff3d0;
+    background-color: #4a3c22;
+    color: #fff3d0;
+}
+.nav.selected:focus-visible { background-color: #f2cd68; color: #2a1f0a; border-color: #fff3d0; }
+.start:focus-visible { border-color: #fff3d0; }

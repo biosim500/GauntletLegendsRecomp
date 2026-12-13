@@ -7,7 +7,7 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { Get-Content "$root\build.log" | Select-String " error|undefined symbol" | Select-Object -First 20; exit 1 }
 }
 $b = Join-Path $root "build"
-$p = Start-Process -FilePath "$b\GauntletRecompiled.exe" -ArgumentList '"C:\Users\biosi\Downloads\Gauntlet Legends (USA).z64"' `
+$p = Start-Process -FilePath "$b\GauntletRecompiled.exe" `
     -WorkingDirectory $b -RedirectStandardOutput "$b\run_out.txt" -RedirectStandardError "$b\run_err.txt" -PassThru
 $t = 0
 while (-not $p.HasExited -and $t -lt $Seconds) { Start-Sleep 1; $t++ }

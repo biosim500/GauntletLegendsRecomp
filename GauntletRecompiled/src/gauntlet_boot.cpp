@@ -13,6 +13,7 @@
 #include <vector>
 #include <span>
 #include <mutex>
+#include <atomic>
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
@@ -21,6 +22,8 @@
 #include "miniz.h"
 
 #include "gauntlet.h"
+
+namespace RT64 { extern std::atomic<bool> gauntletClip3DTo43; } // RT64 patch: clip 3D to 4:3 on title/menu screens
 
 namespace {
     // Raw ROM layout (Gauntlet Legends USA)
@@ -94,6 +97,10 @@ namespace {
                 printf("[tlb] overlay %s unmapped\n", s.name);
                 unload_overlays((int32_t)s.vram, s.size);
                 s.loaded = false;
+            }
+            // The Transitions overlay runs the title screen and the menus, whose 2D art is 4:3: keep their 3D inside it.
+            if (std::strcmp(s.name, "Transitions") == 0) {
+                RT64::gauntletClip3DTo43.store(s.loaded, std::memory_order_relaxed);
             }
         }
     }

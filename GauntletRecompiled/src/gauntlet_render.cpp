@@ -3,6 +3,8 @@
 #include <cstring>
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
+#include <string>
 
 #define HLSL_CPU
 #include "hle/rt64_application.h"
@@ -12,6 +14,7 @@
 #include "ultramodern/renderer_context.hpp"
 
 #include "gauntlet.h"
+#include "gauntlet_config.h"
 
 static uint8_t DMEM[0x1000];
 static uint8_t IMEM[0x1000];
@@ -27,6 +30,7 @@ unsigned int DPC_PIPEBUSY_REG = 0;
 unsigned int DPC_TMEM_REG = 0;
 
 static void dummy_check_interrupts() {}
+
 
 static ultramodern::renderer::SetupResult map_setup_result(RT64::Application::SetupResult r) {
     switch (r) {
@@ -91,14 +95,30 @@ public:
         appConfig.useConfigurationFile = false;
         app = std::make_unique<RT64::Application>(appCore, appConfig);
 
-        app->userConfig.resolution = RT64::UserConfiguration::Resolution::WindowIntegerScale;
+        using UC = RT64::UserConfiguration;
+        const gauntlet::Config& cfg = gauntlet::config();
+        if (cfg.resolution == 0) app->userConfig.resolution = UC::Resolution::WindowIntegerScale;
+        else if (cfg.resolution == 1) app->userConfig.resolution = UC::Resolution::Original;
+        else {
+            app->userConfig.resolution = UC::Resolution::Manual;
+            app->userConfig.resolutionMultiplier = cfg.resolution;
+        }
         app->userConfig.downsampleMultiplier = 1;
-        app->userConfig.aspectRatio = RT64::UserConfiguration::AspectRatio::Original;
-        app->userConfig.antialiasing = RT64::UserConfiguration::Antialiasing::None;
-        app->userConfig.refreshRate = RT64::UserConfiguration::RefreshRate::Original;
-        app->userConfig.displayBuffering = RT64::UserConfiguration::DisplayBuffering::Triple;
-        app->userConfig.graphicsAPI = RT64::UserConfiguration::GraphicsAPI::Automatic;
+        app->userConfig.aspectRatio = cfg.aspect == 1 ? UC::AspectRatio::Expand : UC::AspectRatio::Original;
+        // Anchored 2D (the player panels, see the GAUNTLET_PATCH in rt64_rdp.cpp) follows the window edges.
+        app->userConfig.extAspectRatio = UC::AspectRatio::Expand;
+        const UC::Antialiasing msaa[] = { UC::Antialiasing::None, UC::Antialiasing::MSAA2X, UC::Antialiasing::MSAA4X, UC::Antialiasing::MSAA8X };
+        app->userConfig.antialiasing = msaa[cfg.msaa];
+        app->userConfig.refreshRate = cfg.refresh == 1 ? UC::RefreshRate::Display : UC::RefreshRate::Original;
+        const UC::Upscale2D up[] = { UC::Upscale2D::Original, UC::Upscale2D::ScaledOnly, UC::Upscale2D::All };
+        app->userConfig.upscale2D = up[cfg.upscale_2d];
+        app->userConfig.threePointFiltering = cfg.three_point;
+        app->userConfig.displayBuffering = UC::DisplayBuffering::Triple;
+        const UC::GraphicsAPI apis[] = { UC::GraphicsAPI::Automatic, UC::GraphicsAPI::D3D12, UC::GraphicsAPI::Vulkan };
+        app->userConfig.graphicsAPI = apis[cfg.graphics_api];
         app->userConfig.developerMode = debug;
+        printf("[gfx] resolution %d, aspect %d, msaa %d, refresh %d, 2D upscale %d, three-point %d, api %d\n",
+            cfg.resolution, cfg.aspect, cfg.msaa, cfg.refresh, cfg.upscale_2d, (int)cfg.three_point, cfg.graphics_api);
 
         setup_result = map_setup_result(app->setup(window_handle.thread_id));
         chosen_api = map_graphics_api(app->chosenGraphicsAPI);
@@ -121,6 +141,17 @@ public:
     }
 
     void send_dl(const OSTask* task) override {
+        // A graphics task whose microcode or display list lies outside RDRAM can't be rendered: skip it (the frame is
+        // dropped) instead of letting the renderer read garbage. Seen now and then on screen transitions, e.g. saving.
+        const uint32_t rdramSize = 0x800000;
+        if (((task->t.ucode & 0x3FFFFFF) >= rdramSize) || ((task->t.ucode_data & 0x3FFFFFF) >= rdramSize) || ((task->t.data_ptr & 0x3FFFFFF) >= rdramSize)) {
+            static int reports = 0;
+            if (reports++ < 8) {
+                fprintf(stderr, "[gfx] skipped a graphics task with addresses outside RDRAM: type %u flags 0x%X ucode 0x%08X data 0x%08X dl 0x%08X size 0x%X\n",
+                    (unsigned)task->t.type, (unsigned)task->t.flags, (unsigned)task->t.ucode, (unsigned)task->t.ucode_data, (unsigned)task->t.data_ptr, (unsigned)task->t.data_size);
+            }
+            return;
+        }
         app->state->rsp->reset();
         app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
