@@ -1,0 +1,2 @@
+// Program icon (tools/make_icon.ps1). Resource 1 is also the window icon (SDL_HINT_WINDOWS_INTRESOURCE_ICON).
+1 ICON "../assets/icon.ico"

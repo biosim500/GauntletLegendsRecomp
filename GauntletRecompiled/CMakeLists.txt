@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(GauntletRecompiled LANGUAGES C CXX)
+project(GauntletRecompiled LANGUAGES C CXX RC)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,15 @@ add_subdirectory(${EXT_LIB}/rt64 ${CMAKE_BINARY_DIR}/rt64)
 target_include_directories(rt64 PRIVATE ${CMAKE_BINARY_DIR}/rt64/src)
 
 add_subdirectory(${EXT_LIB}/N64ModernRuntime ${CMAKE_BINARY_DIR}/N64ModernRuntime)
+
+# RmlUi (launcher interface), static, with FreeType from the Zelda64Recomp checkout.
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(RMLUI_SVG_PLUGIN OFF CACHE BOOL "" FORCE)
+set(RMLUI_TESTS_ENABLED OFF CACHE BOOL "" FORCE)
+set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
+add_subdirectory(${EXT_LIB}/RmlUi ${CMAKE_BINARY_DIR}/RmlUi)
 # rdram allocation is provided by this project (TLB aliasing), see src/gauntlet_memory.cpp
 target_compile_definitions(librecomp PRIVATE GAUNTLET_ALLOC)
 
@@ -57,10 +66,20 @@ add_executable(GauntletRecompiled
     src/ultra_extra.cpp
     src/crash_handler.cpp
     src/gauntlet_pak.cpp
+    src/gauntlet_config.cpp
+    src/launcher.cpp
+    src/steam_shortcut.cpp
+    src/app.rc
+    src/ui/RmlUi_Renderer_SDL.cpp
+    ${EXT_LIB}/RmlUi/Backends/RmlUi_Platform_SDL.cpp
     ${CMAKE_SOURCE_DIR}/../recomp/rsp/aspMain.cpp
 )
 target_include_directories(GauntletRecompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/ui
+    ${EXT_LIB}/RmlUi/Include
+    ${EXT_LIB}/RmlUi/Backends
+    ${EXT_LIB}/rt64/src/contrib/nativefiledialog-extended/src/include
     ${EXT_LIB}/concurrentqueue
     ${EXT_LIB}/rt64/src
     ${EXT_LIB}/rt64/src/rhi
@@ -97,7 +116,18 @@ target_link_libraries(GauntletRecompiled PRIVATE
     librecomp
     ultramodern
     rt64
+    RmlUi::Core
+    nfd
+    "${EXT_LIB}/freetype-windows-binaries/release static/vs2015-2022/win64/freetype.lib"
 )
+
+# Launcher assets (markup, style, fonts) are copied next to the executable.
+add_custom_command(TARGET GauntletRecompiled POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:GauntletRecompiled>/assets")
 
 # The recompiled RSP microcode uses SSSE3/SSE4.1 vector intrinsics.
 set_source_files_properties(${CMAKE_SOURCE_DIR}/../recomp/rsp/aspMain.cpp PROPERTIES COMPILE_OPTIONS "-march=nehalem")
+
+# A windowed program: no console window opens with it. main() stays the entry point; logs go to the terminal it
+# was started from, to redirected output, or to log.txt in the app folder (see setup_log in main.cpp).
+target_link_options(GauntletRecompiled PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)

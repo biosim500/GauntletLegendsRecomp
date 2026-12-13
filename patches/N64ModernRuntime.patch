@@ -38,6 +38,46 @@ index 8a03dbd..cc5e783 100644
      // VirtualFree returns zero on failure.
      free_failed = (VirtualFree(rdram, 0, MEM_RELEASE) == 0);
  #else
+diff --git a/librecomp/src/sp.cpp b/librecomp/src/sp.cpp
+index ae0f44f..cd1692a 100644
+--- a/librecomp/src/sp.cpp
++++ b/librecomp/src/sp.cpp
+@@ -7,6 +7,8 @@ extern "C" void osSpTaskLoad_recomp(uint8_t* rdram, recomp_context* ctx) {
+     // Nothing to do here
+ }
+ 
++extern "C" uint32_t gauntlet_tlb_virtual_to_physical(uint32_t vaddr); // GAUNTLET_PATCH (gauntlet_boot.cpp)
++
+ bool dump_frame = false;
+ 
+ extern "C" void osSpTaskStartGo_recomp(uint8_t* rdram, recomp_context* ctx) {
+@@ -33,6 +35,26 @@ extern "C" void osSpTaskStartGo_recomp(uint8_t* rdram, recomp_context* ctx) {
+         dump_file.write(ram_unswapped.get(), ram_size);
+         dump_frame = false;
+     }
++    // GAUNTLET_PATCH: osSpTaskLoad turns the task's addresses into physical ones on hardware, but it does nothing
++    // here. Gauntlet keeps some of its buffers in TLB-mapped memory (0xC0000000 and up), whose addresses mean nothing
++    // to the renderer, so translate those before the task is queued.
++    if (task->t.type == M_GFXTASK) {
++        auto translate = [](PTR(u64) &addr) {
++            if (((uint32_t)addr >= 0xC0000000u)) {
++                const uint32_t physical = gauntlet_tlb_virtual_to_physical((uint32_t)addr);
++                if (physical != (uint32_t)addr) {
++                    addr = (PTR(u64))(0x80000000u | physical);
++                }
++            }
++        };
++        translate(task->t.ucode_boot);
++        translate(task->t.ucode);
++        translate(task->t.ucode_data);
++        translate(task->t.dram_stack);
++        translate(task->t.output_buff);
++        translate(task->t.data_ptr);
++        translate(task->t.yield_data_ptr);
++    }
+     ultramodern::submit_rsp_task(rdram, ctx->r4);
+ }
+ 
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
 index 3198be0..168238e 100644
 --- a/ultramodern/src/audio.cpp
@@ -63,7 +103,7 @@ index 3198be0..168238e 100644
      // Queue the swapped audio data.
      if (sample_count > 0 && audio_callbacks.queue_samples) {
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 46f63f1..aa0ac90 100644
+index 46f63f1..2a17b75 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -67,6 +67,8 @@ static struct {
@@ -113,6 +153,26 @@ index 46f63f1..aa0ac90 100644
                  }
              }
          }
+@@ -359,15 +381,14 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+                     renderer_context->enable_instant_present();
+                     enabled_instant_present = true;
+                 }
+-                // Tell the game that the RSP completed instantly. This will allow it to queue other task types, but it won't
+-                // start another graphics task until the RDP is also complete. Games usually preserve the RSP inputs until the RDP
+-                // is finished as well, so sending this early shouldn't be an issue in most cases.
+-                // If this causes issues then the logic can be replaced with responding to yield requests.
+-                sp_complete();
+                 ultramodern::measure_input_latency();
+ 
+                 [[maybe_unused]] auto renderer_start = std::chrono::high_resolution_clock::now();
+                 renderer_context->send_dl(&task_action->task);
++                // GAUNTLET_PATCH: report the RSP as done only once the display list has been read. Gauntlet starts
++                // building its next display list as soon as the RSP reports done, over the one the renderer was
++                // still reading; the garbage that came out crashed the renderer or sent it into an endless loop.
++                sp_complete();
+                 [[maybe_unused]] auto renderer_end = std::chrono::high_resolution_clock::now();
+                 dp_complete();
+                 // printf("Renderer ProcessDList time: %d us\n", static_cast<u32>(std::chrono::duration_cast<std::chrono::microseconds>(renderer_end - renderer_start).count()));
 diff --git a/ultramodern/src/misc_ultra.cpp b/ultramodern/src/misc_ultra.cpp
 index 31fb226..eabd3e7 100644
 --- a/ultramodern/src/misc_ultra.cpp

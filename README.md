@@ -32,8 +32,17 @@ O repositório não contém nada do jogo. A ROM (Gauntlet Legends (USA).z64) é 
 2. WSL: clonar N64Recomp em `~/N64Recomp` (commit `598ce20`), aplicar `patches/N64Recomp.patch`,
    compilar `N64Recomp` e `RSPRecomp`.
 3. Windows: clonar Zelda64Recomp em `ext/Zelda64Recomp` (commit `b65c482`) com submódulos e aplicar
-   `patches/N64ModernRuntime.patch` em `ext/Zelda64Recomp/lib/N64ModernRuntime` (commit `df7e820`).
+   `patches/N64ModernRuntime.patch` em `ext/Zelda64Recomp/lib/N64ModernRuntime` (commit `df7e820`) e
+   `patches/rt64.patch` em `ext/Zelda64Recomp/lib/rt64` (commit `23cab60`).
 4. WSL: `bash scripts/recomp_all.sh` (gera `recomp/RecompiledFuncs`) e, em `recomp/`,
    `~/N64Recomp/build/RSPRecomp aspMain.toml` (gera `recomp/rsp/aspMain.cpp`).
 5. Windows (VS 2022 Build Tools): `powershell -ExecutionPolicy Bypass -File GauntletRecompiled\build.ps1`.
-6. Rodar: `GauntletRecompiled\build\GauntletRecompiled.exe "<caminho da ROM>"`.
+6. Rodar: `GauntletRecompiled\build\GauntletRecompiled.exe`. O launcher abre primeiro: escolha a ROM
+   (ou deixe `Gauntlet Legends (USA).z64` ao lado do executável, que ela é instalada sozinha), ajuste
+   gráficos, som e idioma, e clique em Iniciar. A ROM e o `config.ini` ficam em
+   `%LOCALAPPDATA%\GauntletRecompiled`, junto com o `log.txt` da última execução (o programa não abre console; rodado de
+   um terminal, o log aparece nele). Com "Pular o launcher" ligado, segure Shift ao abrir para vê-lo de novo.
+   Em Gráficos > Proporção, "Expandir" dá widescreen de verdade: a visão 3D fica mais larga e os quatro
+   painéis de jogador do HUD vão para as bordas da tela sem esticar (patch do RT64, ver `patches/rt64.patch`).
+   A tela de título e os menus têm arte 2D em 4:3: ficam centralizados, com barras pretas dos lados (o 3D
+   deles também fica na área 4:3); só os painéis vão para as bordas. Nesse modo a janela abre em 16:9.

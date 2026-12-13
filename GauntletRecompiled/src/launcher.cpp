@@ -1,0 +1,482 @@
+// Launcher: the screen shown before the game starts (ROM selection, settings, language).
+// Drawn with RmlUi through SDL_Renderer in the game's own window; the renderer is released before RT64 takes over.
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <unordered_map>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+#include <shellapi.h>
+
+#include "SDL.h"
+#include "RmlUi/Core.h"
+#include "RmlUi_Platform_SDL.h"
+#include "RmlUi_Renderer_SDL.h"
+#include "nfd.h"
+
+#include "librecomp/game.hpp"
+#include "gauntlet_config.h"
+#include "steam_shortcut.h"
+
+namespace fs = std::filesystem;
+
+namespace {
+    const char* project_version = "0.1.0";
+    const std::u8string game_id = u8"gauntlet.n64.us";
+
+    // ---- Strings (pt = Português (Brasil), en = English) ----
+    struct Text { const char* pt; const char* en; };
+    const std::unordered_map<std::string, Text> strings = {
+        { "play", { "JOGAR", "PLAY" } },
+        { "graphics", { "GRÁFICOS", "GRAPHICS" } },
+        { "sound", { "SOM", "SOUND" } },
+        { "controls", { "CONTROLES", "CONTROLS" } },
+        { "pak", { "CONTROLLER PAK", "CONTROLLER PAK" } },
+        { "about", { "SOBRE", "ABOUT" } },
+        { "exit", { "SAIR", "EXIT" } },
+        { "on", { "Ligado", "On" } },
+        { "off", { "Desligado", "Off" } },
+
+        { "play_lead", { "Carregue sua ROM e comece a jogar.", "Load your ROM and start playing." } },
+        { "rom_ready", { "ROM pronta", "ROM ready" } },
+        { "rom_missing", { "Nenhuma ROM selecionada", "No ROM selected" } },
+        { "rom_ready_text", { "Sua ROM de Gauntlet Legends (USA) está instalada.", "Your Gauntlet Legends (USA) ROM is installed." } },
+        { "rom_missing_text", { "Selecione o arquivo da ROM de Gauntlet Legends (USA), em formato .z64, .n64 ou .v64.",
+                                "Select your Gauntlet Legends (USA) ROM file, in .z64, .n64 or .v64 format." } },
+        { "rom_note", { "A ROM fica no seu computador e nunca é distribuída com o jogo.", "The ROM stays on your computer and is never distributed with the game." } },
+        { "select_rom", { "SELECIONAR ROM…", "SELECT ROM…" } },
+        { "change_rom", { "TROCAR ROM…", "CHANGE ROM…" } },
+        { "start", { "INICIAR GAUNTLET LEGENDS", "START GAUNTLET LEGENDS" } },
+        { "skip_launcher", { "Pular o launcher", "Skip the launcher" } },
+        { "skip_launcher_hint", { "Ligado, o jogo abre direto da próxima vez. Segure Shift ao abrir para ver o launcher de novo.",
+                                  "When on, the game starts right away next time. Hold Shift while opening it to see the launcher again." } },
+        { "during_game", { "Durante o jogo", "In game" } },
+        { "key_fullscreen", { "Tela cheia", "Fullscreen" } },
+        { "key_close_label", { "Fechar a janela", "Close the window" } },
+        { "key_close", { "Sai do jogo (o Controller Pak é salvo a cada gravação)", "Quits the game (the Controller Pak is written on every save)" } },
+
+        { "steam_add", { "ADICIONAR À STEAM", "ADD TO STEAM" } },
+        { "steam_open", { "ABRIR NA STEAM", "OPEN IN STEAM" } },
+        { "steam_text_add", { "Coloca o jogo na sua biblioteca da Steam, com capa e logo, para abrir pelo Big Picture ou pelo Steam Deck. A Steam Input fica desligada para ele, então o controle funciona como aqui.",
+                              "Puts the game in your Steam library, with cover art and logo, so you can start it from Big Picture or a Steam Deck. Steam Input is turned off for it, so your controller works as it does here." } },
+        { "steam_text_added", { "O jogo está na sua biblioteca da Steam.", "The game is in your Steam library." } },
+        { "steam_running", { "Feche a Steam (inclusive o ícone perto do relógio) e clique de novo: ela regrava a biblioteca ao fechar.", "Close Steam (including its icon near the clock) and click again: it rewrites the library when it closes." } },
+        { "steam_done", { "Pronto! Abra a Steam e o jogo estará na biblioteca.", "Done! Open Steam and the game will be in your library." } },
+        { "steam_no_users", { "Nenhuma conta da Steam neste PC. Entre na Steam uma vez e tente de novo.", "No Steam account on this PC. Sign in to Steam once and try again." } },
+        { "steam_failed", { "Não foi possível gravar na pasta da Steam.", "Could not write to the Steam folder." } },
+
+        { "err_open", { "Não foi possível abrir o arquivo.", "The file could not be opened." } },
+        { "err_not_rom", { "Este arquivo não é uma ROM de N64.", "This file is not an N64 ROM." } },
+        { "err_wrong_game", { "Esta ROM não é Gauntlet Legends.", "This ROM is not Gauntlet Legends." } },
+        { "err_wrong_version", { "Esta ROM é de Gauntlet Legends, mas não da versão USA (NTSC-U).", "This is Gauntlet Legends, but not the USA (NTSC-U) version." } },
+        { "err_other", { "Ocorreu um erro desconhecido.", "An unknown error occurred." } },
+
+        { "graphics_lead", { "Aplicadas ao iniciar o jogo.", "Applied when the game starts." } },
+        { "resolution", { "Resolução", "Resolution" } },
+        { "res_window", { "Pela janela", "Fit window" } },
+        { "res_original", { "Original (N64)", "Original (N64)" } },
+        { "aspect", { "Proporção", "Aspect ratio" } },
+        { "aspect_original", { "Original (4:3)", "Original (4:3)" } },
+        { "aspect_expand", { "Expandir", "Expand" } },
+        { "msaa", { "Antisserrilhamento (MSAA)", "Anti-aliasing (MSAA)" } },
+        { "refresh", { "Taxa de quadros", "Frame rate" } },
+        { "refresh_original", { "Original", "Original" } },
+        { "refresh_display", { "Do monitor (interpolada)", "Display (interpolated)" } },
+        { "upscale_2d", { "Ampliação 2D", "2D upscaling" } },
+        { "up_original", { "Original", "Original" } },
+        { "up_scaled", { "Só o que já é ampliado", "Scaled only" } },
+        { "up_all", { "Tudo", "All" } },
+        { "three_point", { "Filtro de três pontos", "Three-point filtering" } },
+        { "fullscreen", { "Tela cheia", "Fullscreen" } },
+        { "graphics_api", { "API gráfica", "Graphics API" } },
+        { "api_auto", { "Automática", "Automatic" } },
+        { "graphics_note", { "\"Expandir\" usa a tela toda nas fases, com os painéis dos jogadores nas bordas; o título e os menus ficam em 4:3. A taxa do monitor interpola quadros para ficar mais suave.",
+                             "\"Expand\" fills the screen in levels, with the player panels at the edges; the title and menus stay 4:3. Display frame rate interpolates frames for smoother motion." } },
+
+        { "sound_lead", { "Volume geral do jogo.", "Overall game volume." } },
+        { "volume", { "Volume", "Volume" } },
+
+        { "controls_lead", { "Mapeamento atual do jogador 1 (teclado) e dos controles 1 a 4.", "Current mapping for player 1 (keyboard) and controllers 1 to 4." } },
+        { "keyboard", { "Teclado", "Keyboard" } },
+        { "gamepad", { "Controle", "Controller" } },
+        { "k_arrows", { "Setas", "Arrow keys" } },
+        { "g_lstick", { "Analógico esquerdo", "Left stick" } },
+        { "g_rstick", { "Analógico direito", "Right stick" } },
+        { "n_move", { "Mover", "Move" } },
+        { "n_attack", { "atacar", "attack" } },
+        { "n_magic", { "magia", "magic" } },
+        { "n_cbuttons", { "Botões C", "C buttons" } },
+        { "n_down", { "baixo", "down" } },
+        { "n_left", { "esquerda", "left" } },
+        { "controls_note", { "Remapeamento de botões chega numa versão futura.", "Button remapping is coming in a future version." } },
+
+        { "pak_lead", { "O save do jogo fica num Controller Pak virtual no controle 1.", "Game saves go to a virtual Controller Pak in controller 1." } },
+        { "pak_found", { "Controller Pak encontrado", "Controller Pak found" } },
+        { "pak_new", { "Ainda não existe: será criado e formatado ao iniciar", "Not created yet: it will be created and formatted on start" } },
+        { "open_folder", { "ABRIR PASTA", "OPEN FOLDER" } },
+        { "pak_note", { "O arquivo usa o formato .mpk padrão (32 KB), o mesmo de emuladores como o Mupen64Plus. Faça uma cópia para guardar seus saves.",
+                        "The file uses the standard .mpk format (32 KB), the same as emulators like Mupen64Plus. Copy it to back up your saves." } },
+
+        { "about_lead", { "Uma recompilação estática de Gauntlet Legends (N64) para PC.", "A static recompilation of Gauntlet Legends (N64) for PC." } },
+        { "about_rom", { "Nenhum conteúdo do jogo acompanha este programa: é preciso ter a sua própria ROM.", "No game content comes with this program: you need your own ROM." } },
+        { "credits", { "Créditos", "Credits" } },
+        { "c_n64recomp", { "Recompilador estático de código de N64", "Static recompiler for N64 code" } },
+        { "c_runtime", { "Runtime que substitui o hardware e a libultra", "Runtime that stands in for the hardware and libultra" } },
+        { "c_rt64", { "Renderizador de gráficos de N64", "N64 graphics renderer" } },
+        { "c_decomp", { "Decompilação do jogo, usada para os símbolos", "Decompilation of the game, used for symbols" } },
+        { "c_libs", { "Interface, janela e áudio, fonte", "Interface, window and audio, font" } },
+        { "about_trademark", { "Gauntlet é marca registrada de seus respectivos donos. Projeto sem fins lucrativos e sem vínculo com eles.",
+                               "Gauntlet is a trademark of its respective owners. Non-profit project with no affiliation to them." } },
+    };
+
+    // ---- Model state ----
+    struct Model {
+        Rml::String section = "play";
+        Rml::String lang = "en";
+        Rml::String version = project_version;
+        bool rom_ok = false;
+        Rml::String rom_error = "";
+        bool pak_exists = false;
+        Rml::String pak_path;
+        bool skip_launcher = false;
+        int resolution = 0, aspect = 0, msaa = 0, refresh = 0, upscale_2d = 1, graphics_api = 0, volume = 100;
+        bool three_point = true, fullscreen = false;
+        int steam = 0;               // 0 = no Steam, 1 = not in the library, 2 = in the library
+        Rml::String steam_msg = "";  // string key of the last Add to Steam outcome
+    } m;
+
+    enum class Outcome { Running, Start, Quit };
+    Outcome outcome = Outcome::Running;
+    SDL_Window* launcher_window = nullptr;
+
+    std::string system_language() {
+        wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+        if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) > 0 && wcsncmp(name, L"pt", 2) == 0) return "pt";
+        return "en";
+    }
+
+    fs::path exe_dir() {
+        wchar_t exe[MAX_PATH];
+        DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        return (n > 0 && n < MAX_PATH) ? fs::path(exe).parent_path() : fs::path(".");
+    }
+
+    void load_model() {
+        const gauntlet::Config& c = gauntlet::config();
+        m.lang = c.language.empty() ? system_language() : c.language;
+        m.skip_launcher = c.skip_launcher;
+        m.resolution = c.resolution; m.aspect = c.aspect; m.msaa = c.msaa; m.refresh = c.refresh;
+        m.upscale_2d = c.upscale_2d; m.three_point = c.three_point; m.fullscreen = c.fullscreen;
+        m.graphics_api = c.graphics_api; m.volume = c.volume;
+        std::u8string id = game_id;
+        m.rom_ok = recomp::is_rom_valid(id);
+        m.pak_path = gauntlet::pak_file().string();
+        m.pak_exists = fs::exists(gauntlet::pak_file());
+        m.steam = (int)gauntlet::steam::status();
+    }
+
+    // Copies the model back into the config and saves it when anything changed.
+    void store_model() {
+        gauntlet::Config c = gauntlet::config();
+        c.language = m.lang;
+        c.skip_launcher = m.skip_launcher;
+        c.resolution = m.resolution; c.aspect = m.aspect; c.msaa = m.msaa; c.refresh = m.refresh;
+        c.upscale_2d = m.upscale_2d; c.three_point = m.three_point; c.fullscreen = m.fullscreen;
+        c.graphics_api = m.graphics_api; c.volume = m.volume;
+        const gauntlet::Config& old = gauntlet::config();
+        bool changed = c.language != old.language || c.skip_launcher != old.skip_launcher || c.resolution != old.resolution ||
+            c.aspect != old.aspect || c.msaa != old.msaa || c.refresh != old.refresh || c.upscale_2d != old.upscale_2d ||
+            c.three_point != old.three_point || c.fullscreen != old.fullscreen || c.graphics_api != old.graphics_api ||
+            c.volume != old.volume;
+        if (changed) {
+            gauntlet::config() = c;
+            gauntlet::save_config();
+        }
+    }
+
+    const char* rom_error_key(recomp::RomValidationError e) {
+        switch (e) {
+            case recomp::RomValidationError::Good: return "";
+            case recomp::RomValidationError::FailedToOpen: return "err_open";
+            case recomp::RomValidationError::NotARom: return "err_not_rom";
+            case recomp::RomValidationError::IncorrectRom: return "err_wrong_game";
+            case recomp::RomValidationError::IncorrectVersion: return "err_wrong_version";
+            default: return "err_other";
+        }
+    }
+
+    void select_rom(Rml::DataModelHandle handle) {
+        nfdu8filteritem_t filters[] = { { "N64 ROM", "z64,n64,v64" } };
+        nfdu8char_t* out = nullptr;
+        nfdresult_t r = NFD_OpenDialogU8(&out, filters, 1, nullptr);
+        if (r == NFD_OKAY && out) {
+            fs::path path{ std::u8string{ reinterpret_cast<const char8_t*>(out) } };
+            NFD_FreePathU8(out);
+            std::u8string id = game_id;
+            recomp::RomValidationError e = recomp::select_rom(path, id);
+            m.rom_error = rom_error_key(e);
+            if (e == recomp::RomValidationError::Good) m.rom_ok = true;
+            handle.DirtyVariable("rom_error");
+            handle.DirtyVariable("rom_ok");
+        }
+        SDL_RaiseWindow(launcher_window);
+    }
+
+    // First run convenience: a ROM next to the executable is installed without asking.
+    void install_rom_next_to_exe() {
+        std::u8string id = game_id;
+        if (recomp::is_rom_valid(id)) return;
+        for (const fs::path& dir : { fs::path("."), exe_dir() }) {
+            for (const char* name : { "Gauntlet Legends (USA).z64", "baserom.z64" }) {
+                std::error_code ec;
+                if (fs::exists(dir / name, ec) && recomp::select_rom(dir / name, id) == recomp::RomValidationError::Good) return;
+            }
+        }
+    }
+
+    // Window input for RmlUi, plus gamepad navigation (d-pad / left stick move focus, A clicks, B goes back).
+    void press(Rml::Context* ctx, Rml::Input::KeyIdentifier key) {
+        ctx->ProcessKeyDown(key, 0);
+        ctx->ProcessKeyUp(key, 0);
+    }
+
+    void click_focus(Rml::Context* ctx) {
+        if (Rml::Element* e = ctx->GetFocusElement()) e->Click();
+    }
+
+    // RmlUi messages (missing files, markup errors) go to stderr.
+    class LauncherSystemInterface : public SystemInterface_SDL {
+    public:
+        bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
+            if (type <= Rml::Log::LT_WARNING) fprintf(stderr, "[launcher] %s\n", message.c_str());
+            return true;
+        }
+    };
+
+    bool inside(Rml::Element* e, const char* cls) {
+        for (; e; e = e->GetParentNode()) if (e->IsClassSet(cls)) return true;
+        return false;
+    }
+
+    // Moves focus into the open section: its first control.
+    void focus_content(Rml::ElementDocument* doc) {
+        for (const char* sel : { "#start", ".content .opt", ".content input", ".content .btn" }) {
+            if (Rml::Element* e = doc->QuerySelector(sel)) { e->Focus(true); return; }
+        }
+    }
+
+    // Back (Esc / B): from the open section to its sidebar entry, and from the sidebar to "Play".
+    void go_back(Rml::Context* ctx, Rml::ElementDocument* doc, Rml::DataModelHandle handle) {
+        Rml::Element* f = ctx->GetFocusElement();
+        if (inside(f, "content")) {
+            if (Rml::Element* nav = doc->QuerySelector(".nav.selected")) nav->Focus(true);
+        }
+        else if (m.section != "play") {
+            m.section = "play";
+            handle.DirtyVariable("section");
+        }
+    }
+}
+
+bool gauntlet::run_launcher(SDL_Window* window) {
+    launcher_window = window;
+    recomp::check_all_stored_roms();
+    install_rom_next_to_exe();
+    load_model();
+
+    // Hold Shift while starting to bring the launcher back when it is set to be skipped.
+    if (m.skip_launcher && m.rom_ok && !(SDL_GetModState() & KMOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+        return true;
+    }
+
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer) {
+        fprintf(stderr, "[launcher] no SDL renderer (%s), starting the game directly\n", SDL_GetError());
+        return m.rom_ok;
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+    NFD_Init();
+    RenderInterface_SDL render_interface{ renderer };
+    LauncherSystemInterface system_interface;
+    system_interface.SetWindow(window);
+    Rml::SetRenderInterface(&render_interface);
+    Rml::SetSystemInterface(&system_interface);
+    Rml::Initialise();
+
+    const fs::path assets = exe_dir() / "assets";
+    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Regular.ttf").string());
+    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Bold.ttf").string());
+
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    Rml::Context* ctx = Rml::CreateContext("launcher", Rml::Vector2i{ w, h });
+    auto update_scale = [&](int width, int height) {
+        // Lay out for a 1440x1080 canvas and scale it to the window.
+        ctx->SetDimensions(Rml::Vector2i{ width, height });
+        ctx->SetDensityIndependentPixelRatio(std::min(width / 1440.0f, height / 1080.0f) * 1.0f);
+    };
+    update_scale(w, h);
+    fprintf(stderr, "[launcher] %dx%d, rom %s\n", w, h, m.rom_ok ? "ready" : "missing");
+
+    Rml::DataModelConstructor ctor = ctx->CreateDataModel("launcher");
+    ctor.Bind("section", &m.section);
+    ctor.Bind("lang", &m.lang);
+    ctor.Bind("version", &m.version);
+    ctor.Bind("rom_ok", &m.rom_ok);
+    ctor.Bind("rom_error", &m.rom_error);
+    ctor.Bind("pak_exists", &m.pak_exists);
+    ctor.Bind("pak_path", &m.pak_path);
+    ctor.Bind("skip_launcher", &m.skip_launcher);
+    ctor.Bind("resolution", &m.resolution);
+    ctor.Bind("aspect", &m.aspect);
+    ctor.Bind("msaa", &m.msaa);
+    ctor.Bind("refresh", &m.refresh);
+    ctor.Bind("upscale_2d", &m.upscale_2d);
+    ctor.Bind("three_point", &m.three_point);
+    ctor.Bind("fullscreen", &m.fullscreen);
+    ctor.Bind("graphics_api", &m.graphics_api);
+    ctor.Bind("volume", &m.volume);
+    ctor.Bind("steam", &m.steam);
+    ctor.Bind("steam_msg", &m.steam_msg);
+    ctor.RegisterTransformFunc("tr", [](const Rml::VariantList& args) -> Rml::Variant {
+        if (args.size() < 2) return Rml::Variant{ Rml::String{} };
+        const Rml::String lang = args[0].Get<Rml::String>();
+        const Rml::String key = args[1].Get<Rml::String>();
+        auto it = strings.find(key);
+        if (it == strings.end()) return Rml::Variant{ key };
+        return Rml::Variant{ Rml::String{ lang == "pt" ? it->second.pt : it->second.en } };
+    });
+    ctor.BindEventCallback("start", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
+        if (m.rom_ok) outcome = Outcome::Start;
+        else select_rom(handle);
+    });
+    ctor.BindEventCallback("select_rom", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) { select_rom(handle); });
+    ctor.BindEventCallback("quit", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { outcome = Outcome::Quit; });
+    ctor.BindEventCallback("open_pak_folder", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        fs::path folder = gauntlet::pak_file().parent_path();
+        ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    });
+    ctor.BindEventCallback("steam", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
+        if (m.steam == (int)gauntlet::steam::Status::Added) {
+            // The game is started by Steam from now on, so this launcher closes.
+            gauntlet::steam::open_in_steam();
+            outcome = Outcome::Quit;
+            return;
+        }
+        wchar_t exe[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        switch (gauntlet::steam::add(fs::path{ exe }, exe_dir() / "assets" / "steam")) {
+            case gauntlet::steam::AddResult::Ok: m.steam_msg = "steam_done"; break;
+            case gauntlet::steam::AddResult::SteamRunning: m.steam_msg = "steam_running"; break;
+            case gauntlet::steam::AddResult::NoUsers: m.steam_msg = "steam_no_users"; break;
+            default: m.steam_msg = "steam_failed"; break;
+        }
+        m.steam = (int)gauntlet::steam::status();
+        handle.DirtyVariable("steam");
+        handle.DirtyVariable("steam_msg");
+    });
+    Rml::DataModelHandle handle = ctor.GetModelHandle();
+
+    Rml::ElementDocument* doc = ctx->LoadDocument((assets / "launcher.rml").string());
+    if (!doc) {
+        fprintf(stderr, "[launcher] could not load %s\n", (assets / "launcher.rml").string().c_str());
+        outcome = m.rom_ok ? Outcome::Start : Outcome::Quit;
+    }
+    else {
+        doc->Show();
+        ctx->Update();
+        if (Rml::Element* start = doc->GetElementById("start")) start->Focus(false);
+    }
+
+    std::unordered_map<SDL_JoystickID, SDL_GameController*> pads;
+    Rml::String shown_section = m.section;
+    int stick_dir_x = 0, stick_dir_y = 0;
+    outcome = doc ? Outcome::Running : outcome;
+    while (outcome == Outcome::Running) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            switch (ev.type) {
+                case SDL_QUIT:
+                    outcome = Outcome::Quit;
+                    break;
+                case SDL_WINDOWEVENT:
+                    if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                        SDL_GetRendererOutputSize(renderer, &w, &h);
+                        update_scale(w, h);
+                    }
+                    break;
+                case SDL_CONTROLLERDEVICEADDED:
+                    if (SDL_GameController* c = SDL_GameControllerOpen(ev.cdevice.which)) {
+                        pads[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))] = c;
+                    }
+                    break;
+                case SDL_CONTROLLERBUTTONDOWN:
+                    switch (ev.cbutton.button) {
+                        case SDL_CONTROLLER_BUTTON_DPAD_UP: press(ctx, Rml::Input::KI_UP); break;
+                        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: press(ctx, Rml::Input::KI_DOWN); break;
+                        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: press(ctx, Rml::Input::KI_LEFT); break;
+                        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: press(ctx, Rml::Input::KI_RIGHT); break;
+                        case SDL_CONTROLLER_BUTTON_A: click_focus(ctx); break;
+                        case SDL_CONTROLLER_BUTTON_B: go_back(ctx, doc, handle); break;
+                        case SDL_CONTROLLER_BUTTON_START: if (m.rom_ok) outcome = Outcome::Start; break;
+                    }
+                    break;
+                case SDL_CONTROLLERAXISMOTION: {
+                    const int dead = 20000;
+                    if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
+                        int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
+                        if (dir != stick_dir_x && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_RIGHT : Rml::Input::KI_LEFT);
+                        stick_dir_x = dir;
+                    }
+                    else if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
+                        int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
+                        if (dir != stick_dir_y && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_DOWN : Rml::Input::KI_UP);
+                        stick_dir_y = dir;
+                    }
+                    break;
+                }
+                case SDL_KEYDOWN:
+                    if (ev.key.keysym.sym == SDLK_RETURN || ev.key.keysym.sym == SDLK_KP_ENTER || ev.key.keysym.sym == SDLK_SPACE) {
+                        click_focus(ctx);
+                        break;
+                    }
+                    if (ev.key.keysym.sym == SDLK_ESCAPE) {
+                        go_back(ctx, doc, handle);
+                        break;
+                    }
+                    RmlSDL::InputEventHandler(ctx, ev);
+                    break;
+                default:
+                    RmlSDL::InputEventHandler(ctx, ev);
+                    break;
+            }
+        }
+
+        ctx->Update();
+        if (m.section != shown_section) {
+            // A section was picked from the sidebar: continue in its content (keyboard and gamepad users).
+            shown_section = m.section;
+            if (inside(ctx->GetFocusElement(), "sidebar")) focus_content(doc);
+            ctx->Update();
+        }
+        SDL_SetRenderDrawColor(renderer, 20, 17, 13, 255);
+        SDL_RenderClear(renderer);
+        render_interface.BeginFrame();
+        ctx->Render();
+        render_interface.EndFrame();
+        SDL_RenderPresent(renderer);
+        store_model();
+    }
+    store_model();
+
+    for (auto& [id, c] : pads) SDL_GameControllerClose(c);
+    Rml::Shutdown();
+    NFD_Quit();
+    SDL_DestroyRenderer(renderer);
+    return outcome == Outcome::Start;
+}

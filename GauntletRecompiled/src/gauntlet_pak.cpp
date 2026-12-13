@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include "gauntlet_config.h"
 #include <string>
 
 #define WIN32_LEAN_AND_MEAN
@@ -141,3 +142,6 @@ extern "C" void __osContRamWrite_recomp(uint8_t* rdram, recomp_context* ctx) {
     save_pak();
     ctx->r2 = 0;
 }
+
+// Where the Controller Pak image lives (shown by the launcher).
+std::filesystem::path gauntlet::pak_file() { return pak_path(); }

@@ -1,0 +1,192 @@
+<rml>
+<head>
+    <title>Gauntlet Legends: Recompiled</title>
+    <link type="text/rcss" href="launcher.rcss"/>
+</head>
+<body data-model="launcher">
+<div class="root">
+
+    <div class="sidebar panel">
+        <div class="brand">
+            <div class="brand-top">GAUNTLET</div>
+            <div class="brand-main">LEGENDS</div>
+            <div class="brand-sub">RECOMPILED</div>
+            <div class="brand-rule"></div>
+        </div>
+        <div id="nav-play" class="nav" data-class-selected="section == 'play'" data-event-click="section = 'play'">{{ lang | tr('play') }}</div>
+        <div class="nav" data-class-selected="section == 'graphics'" data-event-click="section = 'graphics'">{{ lang | tr('graphics') }}</div>
+        <div class="nav" data-class-selected="section == 'sound'" data-event-click="section = 'sound'">{{ lang | tr('sound') }}</div>
+        <div class="nav" data-class-selected="section == 'controls'" data-event-click="section = 'controls'">{{ lang | tr('controls') }}</div>
+        <div class="nav" data-class-selected="section == 'pak'" data-event-click="section = 'pak'">{{ lang | tr('pak') }}</div>
+        <div class="nav" data-class-selected="section == 'about'" data-event-click="section = 'about'">{{ lang | tr('about') }}</div>
+        <div class="nav exit" data-event-click="quit">{{ lang | tr('exit') }}</div>
+        <div class="sidebar-spacer"></div>
+        <div class="version">v{{ version }}</div>
+    </div>
+
+    <div class="content panel">
+
+        <!-- Play -->
+        <div data-if="section == 'play'">
+            <div class="header">
+                <h1>{{ lang | tr('play') }}</h1>
+                <div class="lang">
+                    <div class="lang-btn" data-class-selected="lang == 'pt'" data-event-click="lang = 'pt'">Português (Brasil)</div>
+                    <div class="lang-btn" data-class-selected="lang == 'en'" data-event-click="lang = 'en'">English</div>
+                </div>
+            </div>
+            <p class="lead">{{ lang | tr('play_lead') }}</p>
+
+            <div class="card">
+                <div data-if="rom_ok" class="status-ok">{{ lang | tr('rom_ready') }}</div>
+                <div data-if="!rom_ok" class="status-missing">{{ lang | tr('rom_missing') }}</div>
+                <p data-if="rom_ok">{{ lang | tr('rom_ready_text') }}</p>
+                <p data-if="!rom_ok">{{ lang | tr('rom_missing_text') }}</p>
+                <p data-if="rom_error != ''" class="status-missing" style="font-size: 16dp;">{{ lang | tr(rom_error) }}</p>
+                <p class="muted">{{ lang | tr('rom_note') }}</p>
+                <div data-if="rom_ok" class="btn" data-event-click="select_rom">{{ lang | tr('change_rom') }}</div>
+                <div data-if="!rom_ok" class="btn" data-event-click="select_rom">{{ lang | tr('select_rom') }}</div>
+            </div>
+
+            <div id="start" class="start" data-class-disabled="!rom_ok" data-event-click="start">{{ lang | tr('start') }}</div>
+
+            <div class="row">
+                <div class="opt" data-class-selected="skip_launcher" data-event-click="skip_launcher = !skip_launcher">{{ lang | tr('skip_launcher') }}: <span data-if="skip_launcher">{{ lang | tr('on') }}</span><span data-if="!skip_launcher">{{ lang | tr('off') }}</span></div>
+                <div class="row-hint">{{ lang | tr('skip_launcher_hint') }}</div>
+            </div>
+
+            <div data-if="steam != 0" class="card">
+                <div class="status-ok">Steam</div>
+                <p data-if="steam == 1">{{ lang | tr('steam_text_add') }}</p>
+                <p data-if="steam == 2">{{ lang | tr('steam_text_added') }}</p>
+                <p data-if="steam_msg != ''" class="muted">{{ lang | tr(steam_msg) }}</p>
+                <div data-if="steam == 1" class="btn" data-event-click="steam">{{ lang | tr('steam_add') }}</div>
+                <div data-if="steam == 2" class="btn" data-event-click="steam">{{ lang | tr('steam_open') }}</div>
+            </div>
+
+            <h2>{{ lang | tr('during_game') }}</h2>
+            <div class="key-row"><div class="k">F11 / Alt+Enter</div><div>{{ lang | tr('key_fullscreen') }}</div></div>
+            <div class="key-row"><div class="k">{{ lang | tr('key_close_label') }}</div><div>{{ lang | tr('key_close') }}</div></div>
+        </div>
+
+        <!-- Graphics -->
+        <div data-if="section == 'graphics'">
+            <h1>{{ lang | tr('graphics') }}</h1>
+            <p class="lead">{{ lang | tr('graphics_lead') }}</p>
+
+            <div class="row"><div class="row-label">{{ lang | tr('resolution') }}</div><div class="opts">
+                <div class="opt" data-class-selected="resolution == 0" data-event-click="resolution = 0">{{ lang | tr('res_window') }}</div>
+                <div class="opt" data-class-selected="resolution == 1" data-event-click="resolution = 1">{{ lang | tr('res_original') }}</div>
+                <div class="opt" data-class-selected="resolution == 2" data-event-click="resolution = 2">2x</div>
+                <div class="opt" data-class-selected="resolution == 3" data-event-click="resolution = 3">3x</div>
+                <div class="opt" data-class-selected="resolution == 4" data-event-click="resolution = 4">4x</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('aspect') }}</div><div class="opts">
+                <div class="opt" data-class-selected="aspect == 0" data-event-click="aspect = 0">{{ lang | tr('aspect_original') }}</div>
+                <div class="opt" data-class-selected="aspect == 1" data-event-click="aspect = 1">{{ lang | tr('aspect_expand') }}</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('msaa') }}</div><div class="opts">
+                <div class="opt" data-class-selected="msaa == 0" data-event-click="msaa = 0">{{ lang | tr('off') }}</div>
+                <div class="opt" data-class-selected="msaa == 1" data-event-click="msaa = 1">2x</div>
+                <div class="opt" data-class-selected="msaa == 2" data-event-click="msaa = 2">4x</div>
+                <div class="opt" data-class-selected="msaa == 3" data-event-click="msaa = 3">8x</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('refresh') }}</div><div class="opts">
+                <div class="opt" data-class-selected="refresh == 0" data-event-click="refresh = 0">{{ lang | tr('refresh_original') }}</div>
+                <div class="opt" data-class-selected="refresh == 1" data-event-click="refresh = 1">{{ lang | tr('refresh_display') }}</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('upscale_2d') }}</div><div class="opts">
+                <div class="opt" data-class-selected="upscale_2d == 0" data-event-click="upscale_2d = 0">{{ lang | tr('up_original') }}</div>
+                <div class="opt" data-class-selected="upscale_2d == 1" data-event-click="upscale_2d = 1">{{ lang | tr('up_scaled') }}</div>
+                <div class="opt" data-class-selected="upscale_2d == 2" data-event-click="upscale_2d = 2">{{ lang | tr('up_all') }}</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('three_point') }}</div><div class="opts">
+                <div class="opt" data-class-selected="three_point" data-event-click="three_point = true">{{ lang | tr('on') }}</div>
+                <div class="opt" data-class-selected="!three_point" data-event-click="three_point = false">{{ lang | tr('off') }}</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('fullscreen') }}</div><div class="opts">
+                <div class="opt" data-class-selected="fullscreen" data-event-click="fullscreen = true">{{ lang | tr('on') }}</div>
+                <div class="opt" data-class-selected="!fullscreen" data-event-click="fullscreen = false">{{ lang | tr('off') }}</div>
+            </div></div>
+            <div class="row"><div class="row-label">{{ lang | tr('graphics_api') }}</div><div class="opts">
+                <div class="opt" data-class-selected="graphics_api == 0" data-event-click="graphics_api = 0">{{ lang | tr('api_auto') }}</div>
+                <div class="opt" data-class-selected="graphics_api == 1" data-event-click="graphics_api = 1">Direct3D 12</div>
+                <div class="opt" data-class-selected="graphics_api == 2" data-event-click="graphics_api = 2">Vulkan</div>
+            </div></div>
+            <p class="muted">{{ lang | tr('graphics_note') }}</p>
+        </div>
+
+        <!-- Sound -->
+        <div data-if="section == 'sound'">
+            <h1>{{ lang | tr('sound') }}</h1>
+            <p class="lead">{{ lang | tr('sound_lead') }}</p>
+            <div class="row">
+                <div class="row-label">{{ lang | tr('volume') }}</div>
+                <input type="range" class="range" min="0" max="100" step="5" data-value="volume"/>
+                <div class="volume-value">{{ volume }}%</div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div data-if="section == 'controls'">
+            <h1>{{ lang | tr('controls') }}</h1>
+            <p class="lead">{{ lang | tr('controls_lead') }}</p>
+            <div class="keys">
+                <div>
+                    <h2>{{ lang | tr('keyboard') }}</h2>
+                    <div class="key-row"><div class="k">{{ lang | tr('k_arrows') }}</div><div>{{ lang | tr('n_move') }}</div></div>
+                    <div class="key-row"><div class="k">X</div><div>A ({{ lang | tr('n_attack') }})</div></div>
+                    <div class="key-row"><div class="k">C</div><div>B ({{ lang | tr('n_magic') }})</div></div>
+                    <div class="key-row"><div class="k">Z</div><div>Z</div></div>
+                    <div class="key-row"><div class="k">Q / W</div><div>L / R</div></div>
+                    <div class="key-row"><div class="k">I J K L</div><div>{{ lang | tr('n_cbuttons') }}</div></div>
+                    <div class="key-row"><div class="k">Enter</div><div>Start</div></div>
+                </div>
+                <div>
+                    <h2>{{ lang | tr('gamepad') }}</h2>
+                    <div class="key-row"><div class="k">{{ lang | tr('g_lstick') }}</div><div>{{ lang | tr('n_move') }}</div></div>
+                    <div class="key-row"><div class="k">A / Cross</div><div>A ({{ lang | tr('n_attack') }})</div></div>
+                    <div class="key-row"><div class="k">X / Square</div><div>B ({{ lang | tr('n_magic') }})</div></div>
+                    <div class="key-row"><div class="k">B / Circle</div><div>C {{ lang | tr('n_down') }}</div></div>
+                    <div class="key-row"><div class="k">Y / Triangle</div><div>C {{ lang | tr('n_left') }}</div></div>
+                    <div class="key-row"><div class="k">LT / L2</div><div>Z</div></div>
+                    <div class="key-row"><div class="k">LB / RB, RT</div><div>L / R</div></div>
+                    <div class="key-row"><div class="k">{{ lang | tr('g_rstick') }}</div><div>{{ lang | tr('n_cbuttons') }}</div></div>
+                    <div class="key-row"><div class="k">D-pad</div><div>D-pad</div></div>
+                    <div class="key-row"><div class="k">Start / Options</div><div>Start</div></div>
+                </div>
+            </div>
+            <p class="muted" style="margin-top: 18dp;">{{ lang | tr('controls_note') }}</p>
+        </div>
+
+        <!-- Controller Pak -->
+        <div data-if="section == 'pak'">
+            <h1>{{ lang | tr('pak') }}</h1>
+            <p class="lead">{{ lang | tr('pak_lead') }}</p>
+            <div class="card">
+                <div data-if="pak_exists" class="status-ok">{{ lang | tr('pak_found') }}</div>
+                <div data-if="!pak_exists" class="status-missing">{{ lang | tr('pak_new') }}</div>
+                <p class="muted">{{ pak_path }}</p>
+                <div class="btn" data-event-click="open_pak_folder">{{ lang | tr('open_folder') }}</div>
+            </div>
+            <p class="muted">{{ lang | tr('pak_note') }}</p>
+        </div>
+
+        <!-- About -->
+        <div data-if="section == 'about'">
+            <h1>{{ lang | tr('about') }}</h1>
+            <p class="lead">{{ lang | tr('about_lead') }}</p>
+            <p>{{ lang | tr('about_rom') }}</p>
+            <h2>{{ lang | tr('credits') }}</h2>
+            <div class="key-row"><div class="k">N64Recomp</div><div>{{ lang | tr('c_n64recomp') }}</div></div>
+            <div class="key-row"><div class="k">N64ModernRuntime</div><div>{{ lang | tr('c_runtime') }}</div></div>
+            <div class="key-row"><div class="k">RT64</div><div>{{ lang | tr('c_rt64') }}</div></div>
+            <div class="key-row"><div class="k">gauntlet-legends</div><div>{{ lang | tr('c_decomp') }}</div></div>
+            <div class="key-row"><div class="k">RmlUi, SDL2, Lato</div><div>{{ lang | tr('c_libs') }}</div></div>
+            <p class="muted" style="margin-top: 18dp;">{{ lang | tr('about_trademark') }}</p>
+        </div>
+
+    </div>
+</div>
+</body>
+</rml>

@@ -1,0 +1,307 @@
+diff --git a/src/hle/rt64_framebuffer_manager.cpp b/src/hle/rt64_framebuffer_manager.cpp
+index 18ff53d..6979de0 100644
+--- a/src/hle/rt64_framebuffer_manager.cpp
++++ b/src/hle/rt64_framebuffer_manager.cpp
+@@ -452,6 +452,16 @@ namespace RT64 {
+             }
+         }
+ 
++        // GAUNTLET_PATCH: the framebuffer's height is only as tall as what was drawn into it this frame.
++        // A load that starts inside that height but runs past it would get a tile cut short, and the rows
++        // past the cut would sample nothing (black). Gauntlet Legends redraws only part of its HUD buffer
++        // (a key, the health icon) and then copies the whole buffer to the screen in 4-row strips, so the
++        // strip crossing the cut turned into a black line. Load such a range from RDRAM instead, like the
++        // strips that lie entirely below the cut.
++        if ((outTile.bottom > fb->height) && (outTile.top < fb->height)) {
++            return false;
++        }
++
+         // Clamp the tile to the framebuffer's dimensions and the image row ranges found.
+         outTile.top = std::max(outTile.top, fbMinRow);
+         outTile.right = std::min(outTile.right, fb->width);
+diff --git a/src/hle/rt64_interpreter.cpp b/src/hle/rt64_interpreter.cpp
+index dccaa87..fc6d486 100644
+--- a/src/hle/rt64_interpreter.cpp
++++ b/src/hle/rt64_interpreter.cpp
+@@ -32,13 +32,23 @@ namespace RT64 {
+         const uint32_t maskedTextAddress = textAddress & AddressMask;
+         const uint32_t maskedDataAddress = dataAddress & AddressMask;
+         if ((UCode.textAddress != maskedTextAddress) || (UCode.dataAddress != maskedDataAddress)) {
+-            hleGBI = gbiManager.getGBIForUCode(state->RDRAM, maskedTextAddress, maskedDataAddress);
+-            if (hleGBI != nullptr) {
++            // GAUNTLET_PATCH: a microcode that can't be identified (its bytes in RDRAM don't hash to a known one, as
++            // happens now and then at boot) no longer leaves the interpreter without a GBI, which crashed on the first
++            // display list. The previous GBI is kept and the addresses aren't remembered, so the next task tries again.
++            GBI *foundGBI = gbiManager.getGBIForUCode(state->RDRAM, maskedTextAddress, maskedDataAddress);
++            if (foundGBI != nullptr) {
++                hleGBI = foundGBI;
+                 state->rsp->setGBI(hleGBI);
++                UCode.textAddress = maskedTextAddress;
++                UCode.dataAddress = maskedDataAddress;
++            }
++            else {
++                static int reports = 0;
++                if (reports++ < 8) {
++                    fprintf(stderr, "[rt64] microcode at text 0x%X data 0x%X not identified; %s\n", maskedTextAddress, maskedDataAddress,
++                        (hleGBI != nullptr) ? "keeping the previous one" : "skipping display lists until it is");
++                }
+             }
+-
+-            UCode.textAddress = maskedTextAddress;
+-            UCode.dataAddress = maskedDataAddress;
+         }
+ 
+         if (hleGBI != nullptr) {
+@@ -154,7 +164,9 @@ namespace RT64 {
+     }
+ 
+     void Interpreter::processDisplayLists(uint32_t dlStartAdddress, DisplayList *dlStart) {
+-        assert(hleGBI != nullptr);
++        if (hleGBI == nullptr) {
++            return; // GAUNTLET_PATCH: no microcode identified yet (see loadUCodeGBI).
++        }
+ 
+         state->dlCpuProfiler.start();
+ 
+@@ -169,7 +181,30 @@ namespace RT64 {
+         DisplayList *dl = dlStart;
+         uint8_t opCode;
+         GBIFunction func;
++        const uint32_t MaxCommands = 4000000; // GAUNTLET_PATCH: far above any real frame
++        uint32_t commandCount = 0;
+         while (dl != nullptr) {
++            // GAUNTLET_PATCH: stop at a command outside RDRAM instead of crashing. It happens when a display list
++            // branches through data that the game has already reused for something else.
++            const uintptr_t dlOffset = uintptr_t(reinterpret_cast<const uint8_t *>(dl) - state->RDRAM);
++            if (dlOffset > (RDRAMSize + 1 - sizeof(DisplayList))) {
++                static int reports = 0;
++                if (reports++ < 8) {
++                    fprintf(stderr, "[rt64] display list 0x%08X left RDRAM (offset 0x%llX); rest of the list skipped\n", dlStartAdddress, (unsigned long long)dlOffset);
++                }
++                break;
++            }
++
++            // GAUNTLET_PATCH: give up on a list that never ends. Garbage that branches back into itself would otherwise
++            // spin here forever and freeze the game, which waits for the frame (seen right after saving).
++            if (++commandCount > MaxCommands) {
++                static int reports = 0;
++                if (reports++ < 8) {
++                    fprintf(stderr, "[rt64] display list 0x%08X ran past %u commands; rest of the list skipped\n", dlStartAdddress, MaxCommands);
++                }
++                break;
++            }
++
+             opCode = (dl->w0 >> 24);
+ 
+             if ((extendedOpCode != 0) && (opCode == extendedOpCode)) {
+diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
+index c852a16..329e4c6 100644
+--- a/src/hle/rt64_rdp.cpp
++++ b/src/hle/rt64_rdp.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "rt64_rdp.h"
+ 
++#include <algorithm>
++
+ #include <cassert>
+ 
+ #include "../include/rt64_extended_gbi.h"
+@@ -242,6 +244,7 @@ namespace RT64 {
+             (colorImage.width != width) ||
+             (colorImage.address != newAddress))
+         {
++            gauntletPanelsActive = false; // GAUNTLET_PATCH
+             colorImage.fmt = fmt;
+             colorImage.siz = siz;
+             colorImage.width = width;
+@@ -1276,6 +1279,74 @@ namespace RT64 {
+             state->updateDrawStatusAttribute(DrawAttribute::Texture);
+         }
+         
++        // GAUNTLET_PATCH: widescreen layout for Gauntlet Legends' player panels (the in-game HUD and the "join game" boxes
++        // in menus). That area is composited in full-width strips plus small pieces (frame, icons, digits). While such
++        // strips are being drawn, every rectangle in the bottom band follows the player panel it lies in: P1 is anchored to
++        // the left edge, P4 to the right edge and P2/P3 are spread evenly in between, each keeping its proportions.
++        // Rectangles crossing panel borders are cut at the borders. In 4:3 everything lands exactly where it was.
++        // Cutscene subtitles in the same band are left alone: no strips are drawn while they show.
++        {
++            const int32_t screenW = int32_t(colorImage.width) * 4;
++            const int32_t panelW = screenW / 4;
++            if ((colorImage.width == 416) && !flip && (extAlignment.leftOrigin == G_EX_ORIGIN_NONE) && (uly >= 160 * 4) && (lrx > ulx)) {
++                // The HUD strips are copied from the offscreen HUD buffer in 1-cycle mode; full-width copies of the menu
++                // background or of the previous frame (2-cycle) are not panels and are left alone. Only rectangles drawn
++                // after the strips, before the game switches color images again, belong to the panels (this excludes
++                // the scroll that is drawn over the same band just before the HUD).
++                const bool fullWidth = (ulx <= 0) && (lrx >= screenW - 16);
++                if (fullWidth && (otherMode.cycleType() == G_CYC_1CYCLE)) {
++                    if (!gauntletPanelsActive) {
++                        gauntletStripTop = uly;
++                    }
++                    gauntletPanelsActive = true;
++                }
++                else if (fullWidth) {
++                    // A full-width copy of the menu background: keep it centered and unstretched like the rest of it.
++                    gauntletPanelsActive = false;
++                    ExtendedAlignment centered = extAlignment;
++                    centered.leftOrigin = centered.rightOrigin = G_EX_ORIGIN_CENTER;
++                    drawTexRectAligned(ulx - screenW / 2, uly, lrx - screenW / 2, lry, tile, uls, ult, dsdx, dtdy, flip, centered);
++                    return;
++                }
++                // Rectangles entirely above the strips are not panels: in menus the bottom rows of the background are drawn
++                // there in panel-wide columns, and they must stay with the rest of the background.
++                if (gauntletPanelsActive && (lry > gauntletStripTop)) {
++                    // The pieces move toward the window edges, outside the 4:3 area: widen the scissor to the whole window.
++                    FixedRect &scissorRect = scissorRectStack[scissorStackSize - 1];
++                    const FixedRect savedScissor = scissorRect;
++                    const uint16_t savedLeft = extended.scissorLeftOrigin, savedRight = extended.scissorRightOrigin;
++                    scissorRect.ulx = 0;
++                    scissorRect.lrx = screenW;
++                    extended.scissorLeftOrigin = G_EX_ORIGIN_LEFT;
++                    extended.scissorRightOrigin = G_EX_ORIGIN_RIGHT;
++                    state->updateDrawStatusAttribute(DrawAttribute::Scissor);
++                    const bool copyMode = (otherMode.cycleType() == G_CYC_COPY);
++                    const int32_t stepS = copyMode ? (int32_t(dsdx) >> 2) : int32_t(dsdx);
++                    const int32_t first = std::clamp(ulx / panelW, 0, 3);
++                    const int32_t last = std::clamp((lrx - 1) / panelW, 0, 3);
++                    for (int32_t i = first; i <= last; i++) {
++                        const int32_t x0 = std::max(ulx, i * panelW);
++                        const int32_t x1 = std::min(lrx, (i + 1) * panelW);
++                        if (x1 <= x0) continue;
++                        ExtendedAlignment panel = extAlignment;
++                        panel.leftOrigin = panel.rightOrigin = uint16_t((i * G_EX_ORIGIN_RIGHT) / 3);
++                        const int32_t shift = i * panelW + (i * panelW) / 3;   // panel-relative coordinates for that origin
++                        const int16_t pieceUls = int16_t(uls + ((x0 - ulx) * stepS) / 128);
++                        drawTexRectAligned(x0 - shift, uly, x1 - shift, lry, tile, pieceUls, ult, dsdx, dtdy, flip, panel);
++                    }
++                    scissorRect = savedScissor;
++                    extended.scissorLeftOrigin = savedLeft;
++                    extended.scissorRightOrigin = savedRight;
++                    state->updateDrawStatusAttribute(DrawAttribute::Scissor);
++                    return;
++                }
++            }
++        }
++        drawTexRectAligned(ulx, uly, lrx, lry, tile, uls, ult, dsdx, dtdy, flip, extAlignment);
++    }
++
++    void RDP::drawTexRectAligned(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint8_t tile, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip, const ExtendedAlignment &extAlignment) {
++        DrawCall &drawCall = state->drawCall;
+         // Divide dsdx by 4 and add an extra pixel to the edges if it uses copy mode.
+         const bool usesCopyMode = (otherMode.cycleType() == G_CYC_COPY);
+         if (usesCopyMode) {
+diff --git a/src/hle/rt64_rdp.h b/src/hle/rt64_rdp.h
+index b2022d1..596c7c3 100644
+--- a/src/hle/rt64_rdp.h
++++ b/src/hle/rt64_rdp.h
+@@ -208,6 +208,9 @@ namespace RT64 {
+         void drawRect(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip, const ExtendedAlignment &extAlignment);
+         void drawTexRect(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint8_t tile, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip);
+         void drawTexRect(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint8_t tile, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip, const ExtendedAlignment &extAlignment);
++        bool gauntletPanelsActive = false; // GAUNTLET_PATCH
++        int32_t gauntletStripTop = 0; // GAUNTLET_PATCH: top of the first panel strip of the current frame
++        void drawTexRectAligned(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint8_t tile, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip, const ExtendedAlignment &extAlignment); // GAUNTLET_PATCH
+         void updateCallTexcoords(float u, float v);
+     };
+ };
+\ No newline at end of file
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+index ea0c1ac..4fd446a 100644
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -1013,6 +1013,20 @@ namespace RT64 {
+             used[a] = used[b] = used[c] = true;
+         }
+ 
++        // GAUNTLET_PATCH: a triangle that references vertex slots not loaded in this workload points past
++        // the workload's vertex data (stale indices). Skip it instead of reading out of bounds.
++        {
++            const size_t vertexCount = tcFloats.size() / 2;
++            if ((globalIndices[0] >= vertexCount) || (globalIndices[1] >= vertexCount) || (globalIndices[2] >= vertexCount)) {
++                static int reported = 0;
++                if (reported++ < 16) {
++                    fprintf(stderr, "[rt64] skipped triangle with unloaded vertices: slots %u %u %u -> %u %u %u (have %zu)\n",
++                        a, b, c, globalIndices[0], globalIndices[1], globalIndices[2], vertexCount);
++                }
++                return;
++            }
++        }
++
+         // Indicates the vertex has been used in a tri. Whatever routines modify the vertex afterwards must use a new index instead.
+ 
+         for (int i = 0; i < 3; i++) {
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 6b0bb31..0575517 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -343,7 +343,11 @@ namespace RT64 {
+                     checkResult = framebufferManager.checkTileCopyTMEM(tile.tmem, dstCallTile.lineWidth, tile.siz, tile.fmt, tile.uls);
+                     dstCallTile.syncRequired = checkResult.syncRequired;
+ 
+-                    if (gpuCopiesEnabled && checkResult.valid()) {
++                    // GAUNTLET_PATCH: while Gauntlet's player panels are being composited for widescreen, sample the HUD
++                    // buffer from RDRAM instead of a GPU tile copy. The panels are cut into pieces with their own texture
++                    // offsets, and tile copies of the rows redrawn each frame (keys, health, potions) gave P2-P4 squeezed
++                    // copies of P1's panel.
++                    if (gpuCopiesEnabled && checkResult.valid() && !rdp->gauntletPanelsActive) {
+                         dstCallTile.tileCopyUsed = true;
+                         dstCallTile.tmemHashOrID = checkResult.tileId;
+                         dstCallTile.tileCopyWidth = checkResult.tileWidth;
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index c4cf1bf..1bf3e5d 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -16,6 +16,8 @@
+ #include "rt64_descriptor_sets.h"
+ #include "rt64_render_worker.h"
+ 
++#include <atomic> // GAUNTLET_PATCH
++
+ // TODO: Move to shared.
+ 
+ namespace interop {
+@@ -50,6 +52,10 @@ namespace interop {
+ };
+ 
+ namespace RT64 {
++    // GAUNTLET_PATCH: set by the game while its title and menu screens are up (2D art in 4:3). Their 3D is clipped to
++    // the 4:3 area there, because the game parks objects just outside the original view.
++    std::atomic<bool> gauntletClip3DTo43{ false };
++
+     // Helper functions.
+     
+     RenderRect convertFixedRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, int32_t horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin) {
+@@ -1456,7 +1462,11 @@ namespace RT64 {
+         targetDrawCall.sceneIndices.clear();
+ 
+         const float SimilarityPercentage = 0.1f; // TODO: Make more strict once VI ratios are in.
+-        const float scissorRatio = static_cast<float>(fbPair.scissorRect.width(false, true)) / static_cast<float>(fbPair.scissorRect.height(false, true));
++        // GAUNTLET_PATCH: the scissor is measured in framebuffer pixels, which are only square for 320-pixel-wide
++        // framebuffers. Gauntlet Legends draws into a 416-pixel-wide one that the VI squeezes into 4:3, so its full
++        // screen measured 1.73:1 and the aspect correction for 2D and viewports was never applied (everything stretched).
++        const float pixelAspect = (fbPair.colorImage.width > 320) ? (320.0f / float(fbPair.colorImage.width)) : 1.0f;
++        const float scissorRatio = pixelAspect * static_cast<float>(fbPair.scissorRect.width(false, true)) / static_cast<float>(fbPair.scissorRect.height(false, true));
+         const bool adjustRatio = (abs((scissorRatio / p.aspectRatioSource) - 1.0f) < SimilarityPercentage);
+         const float aspectRatioScale = adjustRatio ? (p.aspectRatioTarget / p.aspectRatioSource) : 1.0f;
+         InstanceDrawCall instanceDrawCall;
+@@ -1659,7 +1669,8 @@ namespace RT64 {
+                             // The call's scissor spans the whole width of the framebuffer pair scissor. The rect must not be using extended origins.
+                             const bool regularOrigins = (call.callDesc.rectLeftOrigin == G_EX_ORIGIN_NONE) && (call.callDesc.rectRightOrigin == G_EX_ORIGIN_NONE);
+                             const bool coversScissorWidth = regularOrigins && (fixedRect.ulx <= fbPair.scissorRect.ulx) && (fixedRect.lrx >= fbPair.scissorRect.lrx);
+-                            if (tileCopiesUsed || coversScissorWidth) {
++                            // GAUNTLET_PATCH: rects anchored with extended origins keep their proportions even when they sample a tile copy.
++                            if ((tileCopiesUsed && regularOrigins) || coversScissorWidth) {
+                                 invRatioScale = 1.0f;
+                             }
+                             else {
+@@ -1689,6 +1700,10 @@ namespace RT64 {
+                         }
+ 
+                         triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, invRatioScale, extOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin);
++                        if (gauntletClip3DTo43.load(std::memory_order_relaxed) && ((proj.type == Projection::Type::Perspective) || (proj.type == Projection::Type::Orthographic))) {
++                            // GAUNTLET_PATCH: keep the 3D of 4:3 screens inside the 4:3 area.
++                            triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, 1.0f / aspectRatioScale, extOriginPercentage, 0, G_EX_ORIGIN_NONE, G_EX_ORIGIN_NONE);
++                        }
+                         
+                         if (triangles.vertexTestZ) {
+                             if ((proj.type == Projection::Type::Perspective) || (proj.type == Projection::Type::Orthographic)) {

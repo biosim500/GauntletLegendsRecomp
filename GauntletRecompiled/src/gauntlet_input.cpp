@@ -105,6 +105,9 @@ ultramodern::input::connected_device_info_t gauntlet::get_connected_device_info(
     bool pad = pads[controller_num].connected;
     // Player 1 is always present: the keyboard drives it when no gamepad is connected.
     bool connected = pad || controller_num == 0;
+    // The runtime only reports "something in the accessory slot". Player 1 always has the emulated Controller
+    // Pak (gauntlet_pak.cpp), keyboard or not; other players have a slot filled only when a gamepad is there.
+    bool has_pak = controller_num == 0 || pad;
     return { connected ? ultramodern::input::Device::Controller : ultramodern::input::Device::None,
-             pad ? ultramodern::input::Pak::RumblePak : ultramodern::input::Pak::None };
+             has_pak ? ultramodern::input::Pak::RumblePak : ultramodern::input::Pak::None };
 }
