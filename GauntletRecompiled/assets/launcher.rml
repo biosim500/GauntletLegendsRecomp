@@ -4,15 +4,23 @@
     <link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="launcher">
+<!-- Torches: launcher.cpp swaps the flame frames and makes the glow flicker. -->
+<div class="torch left"><div id="glow-l" class="glow"></div><div class="sconce"></div><div id="flame-l" class="flame"></div></div>
+<div class="torch right"><div id="glow-r" class="glow"></div><div class="sconce"></div><div id="flame-r" class="flame"></div></div>
+
+<div class="brand">
+    <div class="brand-main">GAUNTLET LEGENDS</div>
+    <div class="brand-sub">RECOMPILED</div>
+    <div class="brand-line">
+        <div class="rule"></div>
+        <div class="gem yellow"></div><div class="gem blue"></div><div class="gem red"></div><div class="gem green"></div>
+        <div class="rule"></div>
+    </div>
+</div>
+
 <div class="root">
 
     <div class="sidebar panel">
-        <div class="brand">
-            <div class="brand-top">GAUNTLET</div>
-            <div class="brand-main">LEGENDS</div>
-            <div class="brand-sub">RECOMPILED</div>
-            <div class="brand-rule"></div>
-        </div>
         <div id="nav-play" class="nav" data-class-selected="section == 'play'" data-event-click="section = 'play'">{{ lang | tr('play') }}</div>
         <div class="nav" data-class-selected="section == 'graphics'" data-event-click="section = 'graphics'">{{ lang | tr('graphics') }}</div>
         <div class="nav" data-class-selected="section == 'sound'" data-event-click="section = 'sound'">{{ lang | tr('sound') }}</div>
@@ -21,11 +29,10 @@
         <div class="nav" data-class-selected="section == 'pak'" data-event-click="section = 'pak'">{{ lang | tr('pak') }}</div>
         <div class="nav" data-class-selected="section == 'about'" data-event-click="section = 'about'">{{ lang | tr('about') }}</div>
         <div class="nav exit" data-event-click="quit">{{ lang | tr('exit') }}</div>
-        <div class="sidebar-spacer"></div>
         <div class="version">v{{ version }}</div>
     </div>
 
-    <div class="content panel">
+    <div class="content panel"><div class="scroll">
 
         <!-- Play -->
         <div data-if="section == 'play'">
@@ -38,18 +45,22 @@
             </div>
             <p class="lead">{{ lang | tr('play_lead') }}</p>
 
-            <div class="card">
-                <div data-if="rom_ok" class="status-ok">{{ lang | tr('rom_ready') }}</div>
-                <div data-if="!rom_ok" class="status-missing">{{ lang | tr('rom_missing') }}</div>
-                <p data-if="rom_ok">{{ lang | tr('rom_ready_text') }}</p>
-                <p data-if="!rom_ok">{{ lang | tr('rom_missing_text') }}</p>
-                <p data-if="rom_error != ''" class="status-missing" style="font-size: 16dp;">{{ lang | tr(rom_error) }}</p>
+            <div data-if="!rom_ok" class="card">
+                <div class="status-missing">{{ lang | tr('rom_missing') }}</div>
+                <p>{{ lang | tr('rom_missing_text') }}</p>
+                <p data-if="rom_error != ''" class="error">{{ lang | tr(rom_error) }}</p>
                 <p class="muted">{{ lang | tr('rom_note') }}</p>
-                <div data-if="rom_ok" class="btn" data-event-click="select_rom">{{ lang | tr('change_rom') }}</div>
-                <div data-if="!rom_ok" class="btn" data-event-click="select_rom">{{ lang | tr('select_rom') }}</div>
+                <div class="btn" data-event-click="select_rom">{{ lang | tr('select_rom') }}</div>
             </div>
 
             <div id="start" class="start" data-class-disabled="!rom_ok" data-event-click="start">{{ lang | tr('start') }}</div>
+
+            <div data-if="rom_ok" class="row">
+                <div class="gem green"></div>
+                <div class="rom-line"><span class="ok">{{ lang | tr('rom_ready') }}.</span> {{ lang | tr('rom_ready_text') }}</div>
+                <div class="btn" data-event-click="select_rom">{{ lang | tr('change_rom') }}</div>
+            </div>
+            <p data-if="rom_ok && rom_error != ''" class="error">{{ lang | tr(rom_error) }}</p>
 
             <div class="row">
                 <div class="opt" data-class-selected="skip_launcher" data-event-click="skip_launcher = !skip_launcher">{{ lang | tr('skip_launcher') }}: <span data-if="skip_launcher">{{ lang | tr('on') }}</span><span data-if="!skip_launcher">{{ lang | tr('off') }}</span></div>
@@ -122,7 +133,7 @@
             <h1>{{ lang | tr('sound') }}</h1>
             <p class="lead">{{ lang | tr('sound_lead') }}</p>
             <div class="row">
-                <div class="row-label">{{ lang | tr('volume') }}</div>
+                <div class="row-label" style="margin-bottom: 0;">{{ lang | tr('volume') }}</div>
                 <input type="range" class="range" min="0" max="100" step="5" data-value="volume"/>
                 <div class="volume-value">{{ volume }}%</div>
             </div>
@@ -269,11 +280,11 @@
             <div class="key-row"><div class="k">N64ModernRuntime</div><div>{{ lang | tr('c_runtime') }}</div></div>
             <div class="key-row"><div class="k">RT64</div><div>{{ lang | tr('c_rt64') }}</div></div>
             <div class="key-row"><div class="k">gauntlet-legends</div><div>{{ lang | tr('c_decomp') }}</div></div>
-            <div class="key-row"><div class="k">RmlUi, SDL2, Lato</div><div>{{ lang | tr('c_libs') }}</div></div>
+            <div class="key-row"><div class="k">RmlUi, SDL2, Lato, Cinzel</div><div>{{ lang | tr('c_libs') }}</div></div>
             <p class="muted" style="margin-top: 18dp;">{{ lang | tr('about_trademark') }}</p>
         </div>
 
-    </div>
+    </div></div>
 </div>
 </body>
 </rml>

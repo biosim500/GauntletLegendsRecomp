@@ -70,6 +70,7 @@ add_executable(GauntletRecompiled
     src/gauntlet_pak.cpp
     src/gauntlet_config.cpp
     src/launcher.cpp
+    src/window_state.cpp
     src/steam_shortcut.cpp
     src/app.rc
     src/ui/RmlUi_Renderer_SDL.cpp
@@ -123,9 +124,10 @@ target_link_libraries(GauntletRecompiled PRIVATE
     "${EXT_LIB}/freetype-windows-binaries/release static/vs2015-2022/win64/freetype.lib"
 )
 
-# Launcher assets (markup, style, fonts) are copied next to the executable.
-add_custom_command(TARGET GauntletRecompiled POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:GauntletRecompiled>/assets")
+# Launcher assets (markup, style, art, fonts) are copied next to the executable on every build, so that a change in
+# them alone is picked up too.
+add_custom_target(launcher_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets")
 
 # The recompiled RSP microcode uses SSSE3/SSE4.1 vector intrinsics.
 set_source_files_properties(${CMAKE_SOURCE_DIR}/../recomp/rsp/aspMain.cpp PROPERTIES COMPILE_OPTIONS "-march=nehalem")
