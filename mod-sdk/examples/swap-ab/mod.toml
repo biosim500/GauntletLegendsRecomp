@@ -1,0 +1,17 @@
+[manifest]
+game_id = "gauntlet_legends"
+id = "gauntlet_example_swap_ab"
+version = "1.0.0"
+display_name = "Exemplo: trocar A e B"
+short_description = "Mod de exemplo do mod-sdk: A vira magia e B vira ataque."
+description = "Exemplo do mod-sdk. Troca os botões A e B de todos os controles, mexendo nos dados que o jogo acabou de ler."
+authors = [ "Gauntlet Legends: Recompiled" ]
+minimum_recomp_version = "0.1.0"
+dependencies = []
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "gauntlet_example_swap_ab"
+func_reference_syms_file = "../../syms/gauntlet.syms.toml"
+data_reference_syms_files = []
+additional_files = []

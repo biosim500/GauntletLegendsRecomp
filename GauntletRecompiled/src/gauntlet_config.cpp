@@ -56,6 +56,7 @@ void gauntlet::load_config() {
         else if (key == "fullscreen") c.fullscreen = value == "1";
         else if (key == "graphics_api") c.graphics_api = to_int(value, 0, 2, c.graphics_api);
         else if (key == "volume") c.volume = to_int(value, 0, 100, c.volume);
+        else if (key.rfind("pad_", 0) == 0 || key.rfind("key_", 0) == 0) c.bindings[key] = value;
     }
     current = c;
 }
@@ -78,6 +79,7 @@ void gauntlet::save_config() {
             << "fullscreen=" << (c.fullscreen ? 1 : 0) << "\n"
             << "graphics_api=" << c.graphics_api << "\n"
             << "volume=" << c.volume << "\n";
+        for (const auto& [key, value] : c.bindings) out << key << "=" << value << "\n";
     }
     // Replace the old file in one step; if that fails, write it directly (never lose the user's choice).
     if (!MoveFileExW(tmp.c_str(), config_file().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {

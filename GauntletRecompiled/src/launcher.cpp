@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -21,6 +22,8 @@
 #include "librecomp/game.hpp"
 #include "gauntlet_config.h"
 #include "steam_shortcut.h"
+#include "gauntlet_bindings.h"
+#include "librecomp/mods.hpp"
 
 namespace fs = std::filesystem;
 
@@ -100,20 +103,21 @@ namespace {
         { "sound_lead", { "Volume geral do jogo.", "Overall game volume." } },
         { "volume", { "Volume", "Volume" } },
 
-        { "controls_lead", { "Mapeamento atual do jogador 1 (teclado) e dos controles 1 a 4.", "Current mapping for player 1 (keyboard) and controllers 1 to 4." } },
+        { "controls_lead", { "Clique num botão e aperte o novo botão do controle ou a nova tecla.", "Click a binding, then press the new controller button or key." } },
         { "keyboard", { "Teclado", "Keyboard" } },
         { "gamepad", { "Controle", "Controller" } },
-        { "k_arrows", { "Setas", "Arrow keys" } },
-        { "g_lstick", { "Analógico esquerdo", "Left stick" } },
-        { "g_rstick", { "Analógico direito", "Right stick" } },
-        { "n_move", { "Mover", "Move" } },
-        { "n_attack", { "atacar", "attack" } },
-        { "n_magic", { "magia", "magic" } },
-        { "n_cbuttons", { "Botões C", "C buttons" } },
-        { "n_down", { "baixo", "down" } },
-        { "n_left", { "esquerda", "left" } },
-        { "controls_note", { "Remapeamento de botões chega numa versão futura.", "Button remapping is coming in a future version." } },
+        { "controls_note", { "Esc cancela e Delete apaga. O mapeamento do controle vale para os jogadores 1 a 4; o teclado é do jogador 1. O analógico esquerdo sempre move.",
+                             "Esc cancels and Delete clears. The controller mapping applies to players 1 to 4; the keyboard is player 1. The left stick always moves." } },
+        { "reset_binds", { "RESTAURAR PADRÃO", "RESTORE DEFAULTS" } },
+        { "press", { "Aperte…", "Press…" } },
 
+        { "mods", { "MODS", "MODS" } },
+        { "mods_lead", { "Mods mudam ou acrescentam coisas ao jogo. Coloque os arquivos .nrm na pasta de mods e ligue os que quiser.", "Mods change or add things to the game. Put .nrm files in the mods folder and turn on the ones you want." } },
+        { "open_mods_folder", { "ABRIR PASTA DE MODS", "OPEN MODS FOLDER" } },
+        { "rescan_mods", { "ATUALIZAR LISTA", "REFRESH LIST" } },
+        { "mods_none", { "Nenhum mod instalado.", "No mods installed." } },
+        { "mod_by", { "por", "by" } },
+        { "mods_note", { "Os mods ligados são carregados ao iniciar o jogo. Para criar mods, veja a pasta mod-sdk do projeto.", "Enabled mods load when the game starts. To make mods, see the project's mod-sdk folder." } },
         { "pak_lead", { "O save do jogo fica num Controller Pak virtual no controle 1.", "Game saves go to a virtual Controller Pak in controller 1." } },
         { "pak_found", { "Controller Pak encontrado", "Controller Pak found" } },
         { "pak_new", { "Ainda não existe: será criado e formatado ao iniciar", "Not created yet: it will be created and formatted on start" } },
@@ -147,8 +151,148 @@ namespace {
         bool three_point = true, fullscreen = false;
         int steam = 0;               // 0 = no Steam, 1 = not in the library, 2 = in the library
         Rml::String steam_msg = "";  // string key of the last Add to Steam outcome
+        int mod_count = 0;
     } m;
 
+
+    // ---- Controls: rows of the remap table, and the binding being captured ----
+    struct BindRow {
+        Rml::String id, label, pad, key;
+        int cap = 0;   // 1 = capturing the gamepad cell, 2 = the keyboard cell
+        bool operator==(const BindRow&) const = default;
+    };
+    std::vector<BindRow> binds;
+    std::string capture_id;          // empty = not capturing
+    bool capture_pad = false;
+    Uint32 capture_started = 0;
+
+    void refresh_binds(Rml::DataModelHandle handle) {
+        namespace b = gauntlet::bindings;
+        const bool pt = m.lang == "pt";
+        std::vector<BindRow> rows;
+        for (const b::Action& a : b::actions()) {
+            BindRow r{ a.id, pt ? a.label_pt : a.label_en, b::display(b::get(a.id, true), true, pt), b::display(b::get(a.id, false), false, pt) };
+            if (capture_id == a.id) {
+                r.cap = capture_pad ? 1 : 2;
+                (capture_pad ? r.pad : r.key) = strings.at("press").*(pt ? &Text::pt : &Text::en);
+            }
+            rows.push_back(std::move(r));
+        }
+        if (rows != binds) {
+            binds = std::move(rows);
+            handle.DirtyVariable("binds");
+        }
+    }
+
+    void finish_capture(const std::string* tokens) {
+        if (tokens) {
+            gauntlet::bindings::set(capture_id, capture_pad, *tokens);
+            gauntlet::save_config();
+        }
+        capture_id.clear();
+    }
+
+    // Handles an event while a binding is being captured. Returns true when the event was used.
+    bool capture_event(const SDL_Event& ev) {
+        if (capture_id.empty()) return false;
+        namespace b = gauntlet::bindings;
+        switch (ev.type) {
+            case SDL_KEYDOWN: {
+                if (ev.key.repeat) return true;
+                SDL_Scancode code = ev.key.keysym.scancode;
+                if (code == SDL_SCANCODE_ESCAPE) finish_capture(nullptr);
+                else if (code == SDL_SCANCODE_DELETE || code == SDL_SCANCODE_BACKSPACE) { std::string none; finish_capture(&none); }
+                else if (!capture_pad) { std::string t = b::key_token(code); finish_capture(&t); }
+                return true;
+            }
+            case SDL_KEYUP: case SDL_TEXTINPUT:
+                return true;
+            case SDL_CONTROLLERBUTTONDOWN:
+                if (capture_pad) { std::string t = b::pad_button_token((SDL_GameControllerButton)ev.cbutton.button); finish_capture(&t); }
+                return true;
+            case SDL_CONTROLLERBUTTONUP:
+                return true;
+            case SDL_CONTROLLERAXISMOTION: {
+                const auto axis = (SDL_GameControllerAxis)ev.caxis.axis;
+                const bool trigger = axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+                if (capture_pad && std::abs((int)ev.caxis.value) > 26000 && (!trigger || ev.caxis.value > 0)) {
+                    std::string t = b::pad_axis_token(axis, ev.caxis.value < 0 ? -1 : 1);
+                    finish_capture(&t);
+                }
+                return true;
+            }
+            case SDL_MOUSEBUTTONDOWN:
+                finish_capture(nullptr);   // a click elsewhere cancels; the click itself still goes to the page
+                return false;
+        }
+        return false;
+    }
+
+    // ---- Mods: the card list is written into #mod-list as markup (see launcher.rml) ----
+    const char* mod_game_id = "gauntlet_legends";
+
+    std::string escape_rml(const std::string& s) {
+        std::string out;
+        for (char ch : s) {
+            switch (ch) {
+                case '&': out += "&amp;"; break;
+                case '<': out += "&lt;"; break;
+                case '>': out += "&gt;"; break;
+                case '"': out += "&quot;"; break;
+                default: out += ch;
+            }
+        }
+        return out;
+    }
+
+    const char* tr_now(const char* key) {
+        const Text& t = strings.at(key);
+        return m.lang == "pt" ? t.pt : t.en;
+    }
+
+    void fill_mod_list(Rml::ElementDocument* doc, Rml::DataModelHandle handle) {
+        Rml::Element* list = doc ? doc->GetElementById("mod-list") : nullptr;
+        if (!list) return;
+        std::string rml;
+        std::vector<recomp::mods::ModDetails> mods = recomp::mods::get_all_mod_details(mod_game_id);
+        for (const recomp::mods::ModDetails& mod : mods) {
+            const bool on = recomp::mods::is_mod_enabled(mod.mod_id);
+            std::string authors;
+            for (const std::string& a : mod.authors) authors += (authors.empty() ? "" : ", ") + a;
+            const std::string& desc = mod.short_description.empty() ? mod.description : mod.short_description;
+            rml += "<div class=\"mod\"><div class=\"mod-text\">";
+            rml += "<div class=\"mod-name\">" + escape_rml(mod.display_name.empty() ? mod.mod_id : mod.display_name) + "</div>";
+            rml += "<div class=\"mod-meta\">v" + escape_rml(mod.version.to_string());
+            if (!authors.empty()) rml += " · " + std::string(tr_now("mod_by")) + " " + escape_rml(authors);
+            rml += "</div>";
+            if (!desc.empty()) rml += "<div class=\"mod-desc\">" + escape_rml(desc) + "</div>";
+            rml += "</div><div class=\"opt" + std::string(on ? " selected" : "") + "\" mod-id=\"" + escape_rml(mod.mod_id) + "\">";
+            rml += tr_now(on ? "on" : "off");
+            rml += "</div></div>";
+        }
+        list->SetInnerRML(rml);
+        if (m.mod_count != (int)mods.size()) {
+            m.mod_count = (int)mods.size();
+            handle.DirtyVariable("mod_count");
+        }
+    }
+
+    // Clicks on a card's button (mouse, Enter or gamepad A) toggle that mod.
+    class ModListListener : public Rml::EventListener {
+    public:
+        Rml::ElementDocument* doc = nullptr;
+        Rml::DataModelHandle handle;
+        void ProcessEvent(Rml::Event& event) override {
+            for (Rml::Element* e = event.GetTargetElement(); e; e = e->GetParentNode()) {
+                const Rml::String id = e->GetAttribute<Rml::String>("mod-id", "");
+                if (id.empty()) continue;
+                recomp::mods::enable_mod(id, !recomp::mods::is_mod_enabled(id));
+                fill_mod_list(doc, handle);
+                if (Rml::Element* again = doc->QuerySelector(("[mod-id=\"" + id + "\"]").c_str())) again->Focus(true);
+                return;
+            }
+        }
+    } mod_list_listener;
     enum class Outcome { Running, Start, Quit };
     Outcome outcome = Outcome::Running;
     SDL_Window* launcher_window = nullptr;
@@ -262,10 +406,14 @@ namespace {
         return false;
     }
 
-    // Moves focus into the open section: its first control.
+    // Moves focus into the open section: its first visible control (hidden sections keep their elements).
     void focus_content(Rml::ElementDocument* doc) {
         for (const char* sel : { "#start", ".content .opt", ".content input", ".content .btn" }) {
-            if (Rml::Element* e = doc->QuerySelector(sel)) { e->Focus(true); return; }
+            Rml::ElementList found;
+            doc->QuerySelectorAll(found, sel);
+            for (Rml::Element* e : found) {
+                if (e->IsVisible(true)) { e->Focus(true); return; }
+            }
         }
     }
 
@@ -380,7 +528,38 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         handle.DirtyVariable("steam");
         handle.DirtyVariable("steam_msg");
     });
+    if (auto row = ctor.RegisterStruct<BindRow>()) {
+        row.RegisterMember("id", &BindRow::id);
+        row.RegisterMember("label", &BindRow::label);
+        row.RegisterMember("pad", &BindRow::pad);
+        row.RegisterMember("key", &BindRow::key);
+        row.RegisterMember("cap", &BindRow::cap);
+    }
+    ctor.RegisterArray<std::vector<BindRow>>();
+    ctor.Bind("binds", &binds);
+    ctor.BindEventCallback("bind", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.size() < 2) return;
+        capture_id = args[0].Get<Rml::String>();
+        capture_pad = args[1].Get<int>() != 0;
+        capture_started = SDL_GetTicks();
+        refresh_binds(handle);
+    });
+    ctor.BindEventCallback("reset_binds", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
+        capture_id.clear();
+        gauntlet::bindings::reset_all();
+        gauntlet::save_config();
+        refresh_binds(handle);
+    });
+    ctor.Bind("mod_count", &m.mod_count);
+    ctor.BindEventCallback("open_mods_folder", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        ShellExecuteW(nullptr, L"open", recomp::mods::get_mods_directory().wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    });
+    ctor.BindEventCallback("rescan_mods", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
+        recomp::mods::scan_mods();
+        fill_mod_list(mod_list_listener.doc, handle);
+    });
     Rml::DataModelHandle handle = ctor.GetModelHandle();
+    refresh_binds(handle);   // fill the table before the page reads it
 
     Rml::ElementDocument* doc = ctx->LoadDocument((assets / "launcher.rml").string());
     if (!doc) {
@@ -389,17 +568,26 @@ bool gauntlet::run_launcher(SDL_Window* window) {
     }
     else {
         doc->Show();
+        // Mods: the runtime scans again when the game starts; this scan is only for the list.
+        recomp::mods::initialize_mods();
+        recomp::mods::scan_mods();
+        mod_list_listener.doc = doc;
+        mod_list_listener.handle = handle;
+        if (Rml::Element* list = doc->GetElementById("mod-list")) list->AddEventListener(Rml::EventId::Click, &mod_list_listener);
+        fill_mod_list(doc, handle);
         ctx->Update();
         if (Rml::Element* start = doc->GetElementById("start")) start->Focus(false);
     }
 
     std::unordered_map<SDL_JoystickID, SDL_GameController*> pads;
     Rml::String shown_section = m.section;
+    Rml::String shown_lang = m.lang;
     int stick_dir_x = 0, stick_dir_y = 0;
     outcome = doc ? Outcome::Running : outcome;
     while (outcome == Outcome::Running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ev.type != SDL_QUIT && capture_event(ev)) continue;
             switch (ev.type) {
                 case SDL_QUIT:
                     outcome = Outcome::Quit;
@@ -457,6 +645,9 @@ bool gauntlet::run_launcher(SDL_Window* window) {
             }
         }
 
+        if (!capture_id.empty() && SDL_GetTicks() - capture_started > 8000) capture_id.clear();   // nothing pressed: give up
+        refresh_binds(handle);
+        if (m.lang != shown_lang) { shown_lang = m.lang; fill_mod_list(doc, handle); }
         ctx->Update();
         if (m.section != shown_section) {
             // A section was picked from the sidebar: continue in its content (keyboard and gamepad users).

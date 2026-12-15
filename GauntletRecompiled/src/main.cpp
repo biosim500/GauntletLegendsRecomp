@@ -193,14 +193,17 @@ int main(int argc, char** argv) {
         .rom_hash = 0x88845DB2CBC34EE7ULL,
         .internal_name = "GAUNTLET LEGENDS",
         .game_id = game_id,
-        .mod_game_id = "",
+        .mod_game_id = "gauntlet_legends",   // mods declare this id in their manifest (mod-sdk)
         .save_type = recomp::SaveType::Eep4k,
         .is_enabled = true,
+        .decompression_routine = gauntlet_flat_image,
+        .has_compressed_code = true,
         .entrypoint_address = (gpr)(int32_t)0x80200000,
         .entrypoint = gauntlet_boot_entry,
     };
     recomp::register_game(game);
     gauntlet::register_overlays();
+    gauntlet::register_mod_api();
 
     // A ROM path on the command line is installed first (the launcher then shows it as ready).
     if (argc > 1) {

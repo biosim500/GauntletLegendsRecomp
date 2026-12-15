@@ -62,6 +62,8 @@ add_executable(GauntletRecompiled
     src/gauntlet_memory.cpp
     src/gauntlet_render.cpp
     src/gauntlet_input.cpp
+    src/gauntlet_bindings.cpp
+    src/gauntlet_mod_api.cpp
     src/register_overlays.cpp
     src/ultra_extra.cpp
     src/crash_handler.cpp
