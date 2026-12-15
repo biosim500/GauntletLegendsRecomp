@@ -1,3 +1,22 @@
+diff --git a/librecomp/src/mods.cpp b/librecomp/src/mods.cpp
+index 13bed97..22d9cf5 100644
+--- a/librecomp/src/mods.cpp
++++ b/librecomp/src/mods.cpp
+@@ -1976,12 +1976,14 @@ std::unique_ptr<recomp::mods::LiveRecompilerCodeHandle> apply_regenlist(Regenera
+         std::move(regenlist.entry_func_hooks), std::move(regenlist.return_func_hooks), std::move(original_section_indices), true);
+ 
+     if (!regenerated_code_handle->good()) {
++        printf("[mods] could not recompile the functions that mods hook\n"); // GAUNTLET_PATCH: report it
+         return {};
+     }
+     
+     std::string reference_syms_error_param{};
+     CodeModLoadError reference_syms_error = regenerated_code_handle->populate_reference_symbols(hook_context, reference_syms_error_param);
+     if (reference_syms_error != CodeModLoadError::Good) {
++        printf("[mods] could not resolve the symbols of the hooked functions: %s %s\n", error_to_string(reference_syms_error).c_str(), reference_syms_error_param.c_str()); // GAUNTLET_PATCH: report it
+         return {};
+     }
+ 
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
 index 8a03dbd..cc5e783 100644
 --- a/librecomp/src/recomp.cpp

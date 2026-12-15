@@ -3,11 +3,14 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <vector>
 #include "ultramodern/ultramodern.hpp"
 #include "ultramodern/renderer_context.hpp"
 
 namespace gauntlet {
     void register_overlays();
+    void register_mod_api();   // gauntlet_mod_api.cpp: functions mods can import
     void install_crash_handler();
 
     // rdram aliasing for the N64 TLB (gauntlet_memory.cpp)
@@ -28,5 +31,6 @@ namespace gauntlet {
 // Boot entrypoint used instead of the original boot loader (gauntlet_boot.cpp)
 #include "recomp.h"
 void gauntlet_boot_entry(uint8_t* rdram, recomp_context* ctx);
+std::vector<uint8_t> gauntlet_flat_image(std::span<const uint8_t> rom);   // for mod hooks
 
 #endif

@@ -11,8 +11,9 @@ O repositório não contém nada do jogo. A ROM (Gauntlet Legends (USA).z64) é 
 
 - Jogável: imagem (RT64), som (microcódigo de áudio próprio do jogo recompilado com RSPRecomp),
   save no Controller Pak (`gauntlet_legends.mpk` ao lado do executável, formato .mpk padrão).
-- Controle: teclado (setas, X=A, C=B, Z=Z, Enter=Start, Q/W=L/R, I/J/K/L=botões C).
-- Falta: DualSense/gamepad, linha preta rápida ao pegar uma chave.
+- Controle: até 4 controles e teclado (jogador 1). Os botões podem ser trocados em Controles, no launcher.
+- Mods: arquivos `.nrm` (formato do N64Recomp) na pasta de mods, ligados em Mods, no launcher. Kit para criar mods em `mod-sdk/`.
+- Falta: DualSense (fica para um mod).
 
 ## Estrutura
 
@@ -23,6 +24,7 @@ O repositório não contém nada do jogo. A ROM (Gauntlet Legends (USA).z64) é 
 | `libultra_names.txt` | endereços das funções libultra que o runtime reimplementa ou intercepta |
 | `GauntletRecompiled/` | o executável: boot, TLB por alias de memória, render, input, Controller Pak |
 | `patches/` | mudanças locais em N64ModernRuntime, N64Recomp e na decompilação |
+| `mod-sdk/` | kit de mods: cabeçalhos, script de build e um exemplo (ver `mod-sdk/README.md`) |
 | `DESIGN.md` | como o jogo usa a TLB e como o recomp emula |
 
 ## Como gerar

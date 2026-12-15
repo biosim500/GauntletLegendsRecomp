@@ -17,6 +17,7 @@
         <div class="nav" data-class-selected="section == 'graphics'" data-event-click="section = 'graphics'">{{ lang | tr('graphics') }}</div>
         <div class="nav" data-class-selected="section == 'sound'" data-event-click="section = 'sound'">{{ lang | tr('sound') }}</div>
         <div class="nav" data-class-selected="section == 'controls'" data-event-click="section = 'controls'">{{ lang | tr('controls') }}</div>
+        <div class="nav" data-class-selected="section == 'mods'" data-event-click="section = 'mods'">{{ lang | tr('mods') }}</div>
         <div class="nav" data-class-selected="section == 'pak'" data-event-click="section = 'pak'">{{ lang | tr('pak') }}</div>
         <div class="nav" data-class-selected="section == 'about'" data-event-click="section = 'about'">{{ lang | tr('about') }}</div>
         <div class="nav exit" data-event-click="quit">{{ lang | tr('exit') }}</div>
@@ -131,32 +132,118 @@
         <div data-if="section == 'controls'">
             <h1>{{ lang | tr('controls') }}</h1>
             <p class="lead">{{ lang | tr('controls_lead') }}</p>
-            <div class="keys">
-                <div>
-                    <h2>{{ lang | tr('keyboard') }}</h2>
-                    <div class="key-row"><div class="k">{{ lang | tr('k_arrows') }}</div><div>{{ lang | tr('n_move') }}</div></div>
-                    <div class="key-row"><div class="k">X</div><div>A ({{ lang | tr('n_attack') }})</div></div>
-                    <div class="key-row"><div class="k">C</div><div>B ({{ lang | tr('n_magic') }})</div></div>
-                    <div class="key-row"><div class="k">Z</div><div>Z</div></div>
-                    <div class="key-row"><div class="k">Q / W</div><div>L / R</div></div>
-                    <div class="key-row"><div class="k">I J K L</div><div>{{ lang | tr('n_cbuttons') }}</div></div>
-                    <div class="key-row"><div class="k">Enter</div><div>Start</div></div>
-                </div>
-                <div>
-                    <h2>{{ lang | tr('gamepad') }}</h2>
-                    <div class="key-row"><div class="k">{{ lang | tr('g_lstick') }}</div><div>{{ lang | tr('n_move') }}</div></div>
-                    <div class="key-row"><div class="k">A / Cross</div><div>A ({{ lang | tr('n_attack') }})</div></div>
-                    <div class="key-row"><div class="k">X / Square</div><div>B ({{ lang | tr('n_magic') }})</div></div>
-                    <div class="key-row"><div class="k">B / Circle</div><div>C {{ lang | tr('n_down') }}</div></div>
-                    <div class="key-row"><div class="k">Y / Triangle</div><div>C {{ lang | tr('n_left') }}</div></div>
-                    <div class="key-row"><div class="k">LT / L2</div><div>Z</div></div>
-                    <div class="key-row"><div class="k">LB / RB, RT</div><div>L / R</div></div>
-                    <div class="key-row"><div class="k">{{ lang | tr('g_rstick') }}</div><div>{{ lang | tr('n_cbuttons') }}</div></div>
-                    <div class="key-row"><div class="k">D-pad</div><div>D-pad</div></div>
-                    <div class="key-row"><div class="k">Start / Options</div><div>Start</div></div>
-                </div>
+            <div class="bind-row bind-head">
+                <div class="bind-label"></div>
+                <div class="bind-col">{{ lang | tr('gamepad') }}</div>
+                <div class="bind-col">{{ lang | tr('keyboard') }}</div>
             </div>
+            <!-- One row per entry of gauntlet::bindings::actions(), in the same order. -->
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[0].label }}</div>
+                <div class="opt bind" data-class-selected="binds[0].cap == 1" data-event-click="bind('a', 1)">{{ binds[0].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[0].cap == 2" data-event-click="bind('a', 0)">{{ binds[0].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[1].label }}</div>
+                <div class="opt bind" data-class-selected="binds[1].cap == 1" data-event-click="bind('b', 1)">{{ binds[1].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[1].cap == 2" data-event-click="bind('b', 0)">{{ binds[1].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[2].label }}</div>
+                <div class="opt bind" data-class-selected="binds[2].cap == 1" data-event-click="bind('z', 1)">{{ binds[2].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[2].cap == 2" data-event-click="bind('z', 0)">{{ binds[2].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[3].label }}</div>
+                <div class="opt bind" data-class-selected="binds[3].cap == 1" data-event-click="bind('start', 1)">{{ binds[3].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[3].cap == 2" data-event-click="bind('start', 0)">{{ binds[3].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[4].label }}</div>
+                <div class="opt bind" data-class-selected="binds[4].cap == 1" data-event-click="bind('l', 1)">{{ binds[4].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[4].cap == 2" data-event-click="bind('l', 0)">{{ binds[4].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[5].label }}</div>
+                <div class="opt bind" data-class-selected="binds[5].cap == 1" data-event-click="bind('r', 1)">{{ binds[5].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[5].cap == 2" data-event-click="bind('r', 0)">{{ binds[5].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[6].label }}</div>
+                <div class="opt bind" data-class-selected="binds[6].cap == 1" data-event-click="bind('cu', 1)">{{ binds[6].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[6].cap == 2" data-event-click="bind('cu', 0)">{{ binds[6].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[7].label }}</div>
+                <div class="opt bind" data-class-selected="binds[7].cap == 1" data-event-click="bind('cd', 1)">{{ binds[7].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[7].cap == 2" data-event-click="bind('cd', 0)">{{ binds[7].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[8].label }}</div>
+                <div class="opt bind" data-class-selected="binds[8].cap == 1" data-event-click="bind('cl', 1)">{{ binds[8].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[8].cap == 2" data-event-click="bind('cl', 0)">{{ binds[8].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[9].label }}</div>
+                <div class="opt bind" data-class-selected="binds[9].cap == 1" data-event-click="bind('cr', 1)">{{ binds[9].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[9].cap == 2" data-event-click="bind('cr', 0)">{{ binds[9].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[10].label }}</div>
+                <div class="opt bind" data-class-selected="binds[10].cap == 1" data-event-click="bind('du', 1)">{{ binds[10].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[10].cap == 2" data-event-click="bind('du', 0)">{{ binds[10].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[11].label }}</div>
+                <div class="opt bind" data-class-selected="binds[11].cap == 1" data-event-click="bind('dd', 1)">{{ binds[11].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[11].cap == 2" data-event-click="bind('dd', 0)">{{ binds[11].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[12].label }}</div>
+                <div class="opt bind" data-class-selected="binds[12].cap == 1" data-event-click="bind('dl', 1)">{{ binds[12].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[12].cap == 2" data-event-click="bind('dl', 0)">{{ binds[12].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[13].label }}</div>
+                <div class="opt bind" data-class-selected="binds[13].cap == 1" data-event-click="bind('dr', 1)">{{ binds[13].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[13].cap == 2" data-event-click="bind('dr', 0)">{{ binds[13].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[14].label }}</div>
+                <div class="opt bind" data-class-selected="binds[14].cap == 1" data-event-click="bind('up', 1)">{{ binds[14].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[14].cap == 2" data-event-click="bind('up', 0)">{{ binds[14].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[15].label }}</div>
+                <div class="opt bind" data-class-selected="binds[15].cap == 1" data-event-click="bind('down', 1)">{{ binds[15].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[15].cap == 2" data-event-click="bind('down', 0)">{{ binds[15].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[16].label }}</div>
+                <div class="opt bind" data-class-selected="binds[16].cap == 1" data-event-click="bind('left', 1)">{{ binds[16].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[16].cap == 2" data-event-click="bind('left', 0)">{{ binds[16].key }}</div>
+            </div>
+            <div class="bind-row">
+                <div class="bind-label">{{ binds[17].label }}</div>
+                <div class="opt bind" data-class-selected="binds[17].cap == 1" data-event-click="bind('right', 1)">{{ binds[17].pad }}</div>
+                <div class="opt bind" data-class-selected="binds[17].cap == 2" data-event-click="bind('right', 0)">{{ binds[17].key }}</div>
+            </div>
+            <div class="btn" data-event-click="reset_binds">{{ lang | tr('reset_binds') }}</div>
             <p class="muted" style="margin-top: 18dp;">{{ lang | tr('controls_note') }}</p>
+        </div>
+
+        <!-- Mods -->
+        <div data-if="section == 'mods'">
+            <h1>{{ lang | tr('mods') }}</h1>
+            <p class="lead">{{ lang | tr('mods_lead') }}</p>
+            <div class="row">
+                <div class="btn" data-event-click="open_mods_folder">{{ lang | tr('open_mods_folder') }}</div>
+                <div class="btn" style="margin-left: 12dp;" data-event-click="rescan_mods">{{ lang | tr('rescan_mods') }}</div>
+            </div>
+            <p data-if="mod_count == 0" class="muted">{{ lang | tr('mods_none') }}</p>
+            <!-- Filled from launcher.cpp (fill_mod_list): one card per mod, toggled by clicking its button. -->
+            <div id="mod-list"></div>
+            <p class="muted">{{ lang | tr('mods_note') }}</p>
         </div>
 
         <!-- Controller Pak -->

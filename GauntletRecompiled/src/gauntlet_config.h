@@ -2,6 +2,7 @@
 #define GAUNTLET_CONFIG_H
 
 #include <filesystem>
+#include <map>
 #include <string>
 
 struct SDL_Window;
@@ -24,6 +25,9 @@ namespace gauntlet {
 
         // Sound
         int volume = 100;              // 0..100
+
+        // Controls: pad_<id> / key_<id> entries that differ from the defaults (gauntlet_bindings.cpp)
+        std::map<std::string, std::string> bindings;
     };
 
     Config& config();

@@ -249,3 +249,30 @@ void gauntlet_boot_entry(uint8_t* rdram, recomp_context* ctx) {
     fflush(stdout);
     LOOKUP_FUNC(game_entry_vram)(rdram, ctx);
 }
+
+// Rebuilds the recompiler's flat image (scripts/gen_syms.py) from the ROM: the runtime reads function code from it
+// at the section ROM addresses when a mod hooks a function. Layout: a stub at 0x1000, then each segment inflated
+// at its flat address, in the order of recomp/gauntlet.syms.toml.
+std::vector<uint8_t> gauntlet_flat_image(std::span<const uint8_t> rom) {
+    struct Packed { const OverlaySection* section; uint32_t rom_start, rom_end; };
+    const Packed packed[] = {
+        { &game_section,        rom_game_start, rom_game_end },
+        { &overlay_sections[0], 0x06F80,        0x0F7E0 },   // Transitions
+        { &overlay_sections[1], 0x02980,        0x06F80 },   // Tower
+        { &overlay_sections[2], 0x0F7E0,        0x158C0 },   // Boss
+    };
+    const Packed& last = packed[3];
+    std::vector<uint8_t> flat(last.section->flat_rom + last.section->size, 0);
+    const uint8_t stub[8] = { 0x03, 0xE0, 0x00, 0x08, 0, 0, 0, 0 };   // jr ra; nop
+    std::memcpy(flat.data() + 0x1000, stub, sizeof(stub));
+    for (const Packed& p : packed) {
+        if (p.rom_end > rom.size()) return {};
+        size_t out = tinfl_decompress_mem_to_mem(flat.data() + p.section->flat_rom, p.section->size,
+            rom.data() + p.rom_start, p.rom_end - p.rom_start, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+        if (out != p.section->size) {
+            fprintf(stderr, "[mods] could not rebuild the %s code for mods (%zu bytes)\n", p.section->name, out);
+            return {};
+        }
+    }
+    return flat;
+}

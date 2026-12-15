@@ -184,3 +184,18 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 }
 .nav.selected:focus-visible { background-color: #f2cd68; color: #2a1f0a; border-color: #fff3d0; }
 .start:focus-visible { border-color: #fff3d0; }
+
+/* Controls: one row per N64 input, a gamepad and a keyboard cell to remap. */
+.bind-row { display: flex; flex-direction: row; align-items: center; }
+.bind-head { color: #b39a63; font-weight: bold; margin-bottom: 6dp; }
+.bind-label { width: 230dp; flex-shrink: 0; }
+.bind-col { flex: 1; padding-left: 4dp; }
+.opt.bind { flex: 1; text-align: center; margin: 0 8dp 6dp 0; }
+
+/* Mods: one card per installed mod. */
+.mod { display: flex; flex-direction: row; align-items: center; border: 2dp #6b5630; border-radius: 6dp; padding: 12dp 16dp; margin-bottom: 10dp; }
+.mod-text { flex: 1; }
+.mod-name { color: #e3b84a; font-weight: bold; }
+.mod-meta { color: #8a7a5a; font-size: 15dp; }
+.mod-desc { font-size: 16dp; margin-top: 4dp; }
+.mod .opt { margin: 0 0 0 16dp; width: 140dp; text-align: center; }

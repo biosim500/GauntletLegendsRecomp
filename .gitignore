@@ -18,3 +18,10 @@ gauntlet-legends/
 GauntletRecompiled/build/
 GauntletRecompiled/build.log
 __pycache__/
+GauntletRecompiled/build-modtool/
+GauntletRecompiled/build-modtool.log
+
+# Mod SDK: the symbol file is copied from recomp/ and the tool is built locally (see mod-sdk/README.md)
+mod-sdk/syms/
+mod-sdk/tools/*.exe
+mod-sdk/examples/*/build/
