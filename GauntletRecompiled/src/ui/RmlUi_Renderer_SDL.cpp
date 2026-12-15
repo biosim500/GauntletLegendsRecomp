@@ -150,6 +150,9 @@ Rml::TextureHandle RenderInterface_SDL::LoadTexture(Rml::Vector2i& texture_dimen
 
 	if (texture)
 		SDL_SetTextureBlendMode(texture, blend_mode);
+	// Gauntlet: the art is scaled to the window.
+	if (texture)
+		SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
 
 	return (Rml::TextureHandle)texture;
 }

@@ -62,13 +62,13 @@ static void init_sdl() {
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    // The controller only counts while this window has the focus: it may be in use in another program.
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "Failed to initialize SDL2: %s\n", SDL_GetError());
         std::exit(EXIT_FAILURE);
     }
-    window = SDL_CreateWindow("Gauntlet Legends: Recompiled", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI);
+    window = gauntlet::create_main_window("Gauntlet Legends: Recompiled");
     if (window == nullptr) {
         fprintf(stderr, "Failed to create window: %s\n", SDL_GetError());
         std::exit(EXIT_FAILURE);
@@ -83,25 +83,8 @@ static ultramodern::gfx_callbacks_t::gfx_data_t create_gfx() {
     return {};
 }
 
-// With "Expand" the picture fills the window's shape, so a 4:3 window would look just like the original:
-// open a widescreen window instead (16:9 with the same height, fitted to the screen).
-static void fit_window_to_aspect() {
-    if (gauntlet::config().aspect != 1 || gauntlet::config().fullscreen) return;
-    int w = 0, h = 0;
-    SDL_GetWindowSize(window, &w, &h);
-    if (h <= 0 || w * 9 >= h * 16 - 16) return;
-    SDL_Rect usable{};
-    SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window), &usable);
-    int new_h = h, new_w = h * 16 / 9;
-    if (usable.w > 0 && new_w > usable.w - 40) { new_w = usable.w - 40; new_h = new_w * 9 / 16; }
-    if (usable.h > 0 && new_h > usable.h - 80) { new_h = usable.h - 80; new_w = new_h * 16 / 9; }
-    SDL_SetWindowSize(window, new_w, new_h);
-    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(SDL_GetWindowDisplayIndex(window)), SDL_WINDOWPOS_CENTERED_DISPLAY(SDL_GetWindowDisplayIndex(window)));
-}
-
 static ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::gfx_data_t) {
-    fit_window_to_aspect();
-    set_fullscreen(gauntlet::config().fullscreen);
+    gauntlet::prepare_game_window(window);
     SDL_SysWMinfo wmInfo;
     SDL_VERSION(&wmInfo.version);
     SDL_GetWindowWMInfo(window, &wmInfo);
@@ -112,6 +95,7 @@ static void update_gfx(void*) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
+            gauntlet::track_window(window, true, true);
             ultramodern::quit();
         }
         else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
@@ -122,6 +106,7 @@ static void update_gfx(void*) {
             }
         }
     }
+    gauntlet::track_window(window, true, false);
 }
 
 // ---- Audio: plain SDL queue, stereo int16 ----

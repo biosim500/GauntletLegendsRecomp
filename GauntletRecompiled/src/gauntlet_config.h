@@ -23,6 +23,11 @@ namespace gauntlet {
         bool fullscreen = false;
         int graphics_api = 0;          // 0 = automatic, 1 = D3D12, 2 = Vulkan
 
+        // Window, as it was left (window_state.cpp). The size is 0 until the first save.
+        int window_x = 0, window_y = 0, window_w = 0, window_h = 0;
+        bool window_maximized = false;
+        int window_aspect = -1;        // aspect setting the window was last shaped for
+
         // Sound
         int volume = 100;              // 0..100
 
@@ -37,6 +42,11 @@ namespace gauntlet {
 
     std::filesystem::path pak_file();                 // gauntlet_pak.cpp
     bool run_launcher(SDL_Window* window);     // launcher.cpp: true = start the game, false = quit
+
+    // window_state.cpp
+    SDL_Window* create_main_window(const char* title);
+    void prepare_game_window(SDL_Window* window);
+    void track_window(SDL_Window* window, bool in_game, bool closing);
 }
 
 #endif

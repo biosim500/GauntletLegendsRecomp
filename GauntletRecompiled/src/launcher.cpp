@@ -132,7 +132,7 @@ namespace {
         { "c_runtime", { "Runtime que substitui o hardware e a libultra", "Runtime that stands in for the hardware and libultra" } },
         { "c_rt64", { "Renderizador de gráficos de N64", "N64 graphics renderer" } },
         { "c_decomp", { "Decompilação do jogo, usada para os símbolos", "Decompilation of the game, used for symbols" } },
-        { "c_libs", { "Interface, janela e áudio, fonte", "Interface, window and audio, font" } },
+        { "c_libs", { "Interface, janela e áudio, fontes", "Interface, window and audio, fonts" } },
         { "about_trademark", { "Gauntlet é marca registrada de seus respectivos donos. Projeto sem fins lucrativos e sem vínculo com eles.",
                                "Gauntlet is a trademark of its respective owners. Non-profit project with no affiliation to them." } },
     };
@@ -406,6 +406,26 @@ namespace {
         return false;
     }
 
+    // Torches: steps through the flame frames (launcher.rcss: flame0..flame11) and lets the glow follow with a flicker.
+    void animate_torches(Rml::ElementDocument* doc) {
+        static int shown = -1;
+        const Uint32 now = SDL_GetTicks();
+        const int frame = (int)(now / 70) % 12;
+        if (frame == shown) return;
+        shown = frame;
+        const float t = now / 1000.0f;
+        int side = 0;
+        for (const char* name : { "l", "r" }) {
+            const float p = t + side * 4.7f;
+            const float flicker = 0.84f + 0.07f * std::sin(p * 7.3f) + 0.05f * std::sin(p * 12.9f + 1.0f) + 0.04f * std::sin(p * 2.1f);
+            if (Rml::Element* flame = doc->GetElementById(std::string("flame-") + name))
+                flame->SetProperty("decorator", "image(flame" + std::to_string((frame + side * 5) % 12) + " fill)");
+            if (Rml::Element* glow = doc->GetElementById(std::string("glow-") + name))
+                glow->SetProperty("opacity", std::to_string(flicker));
+            side++;
+        }
+    }
+
     // Moves focus into the open section: its first visible control (hidden sections keep their elements).
     void focus_content(Rml::ElementDocument* doc) {
         for (const char* sel : { "#start", ".content .opt", ".content input", ".content .btn" }) {
@@ -459,6 +479,7 @@ bool gauntlet::run_launcher(SDL_Window* window) {
     const fs::path assets = exe_dir() / "assets";
     Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Regular.ttf").string());
     Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Bold.ttf").string());
+    Rml::LoadFontFace((assets / "fonts" / "Cinzel.ttf").string());   // titles; a variable font, all its weights are loaded
 
     int w = 0, h = 0;
     SDL_GetRendererOutputSize(renderer, &w, &h);
@@ -647,6 +668,7 @@ bool gauntlet::run_launcher(SDL_Window* window) {
 
         if (!capture_id.empty() && SDL_GetTicks() - capture_started > 8000) capture_id.clear();   // nothing pressed: give up
         refresh_binds(handle);
+        animate_torches(doc);
         if (m.lang != shown_lang) { shown_lang = m.lang; fill_mod_list(doc, handle); }
         ctx->Update();
         if (m.section != shown_section) {
@@ -662,6 +684,7 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         render_interface.EndFrame();
         SDL_RenderPresent(renderer);
         store_model();
+        gauntlet::track_window(window, false, outcome != Outcome::Running);
     }
     store_model();
 
