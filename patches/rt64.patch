@@ -20,10 +20,20 @@ index 18ff53d..6979de0 100644
          outTile.top = std::max(outTile.top, fbMinRow);
          outTile.right = std::min(outTile.right, fb->width);
 diff --git a/src/hle/rt64_interpreter.cpp b/src/hle/rt64_interpreter.cpp
-index dccaa87..fc6d486 100644
+index dccaa87..8ebbaee 100644
 --- a/src/hle/rt64_interpreter.cpp
 +++ b/src/hle/rt64_interpreter.cpp
-@@ -32,13 +32,23 @@ namespace RT64 {
+@@ -4,6 +4,9 @@
+ 
+ #include "rt64_interpreter.h"
+ 
++#include <chrono>
++#include <thread>
++
+ #include <cassert>
+ 
+ //#define DUMP_DISPLAY_LISTS
+@@ -32,13 +35,23 @@ namespace RT64 {
          const uint32_t maskedTextAddress = textAddress & AddressMask;
          const uint32_t maskedDataAddress = dataAddress & AddressMask;
          if ((UCode.textAddress != maskedTextAddress) || (UCode.dataAddress != maskedDataAddress)) {
@@ -52,7 +62,7 @@ index dccaa87..fc6d486 100644
          }
  
          if (hleGBI != nullptr) {
-@@ -154,7 +164,9 @@ namespace RT64 {
+@@ -154,7 +167,9 @@ namespace RT64 {
      }
  
      void Interpreter::processDisplayLists(uint32_t dlStartAdddress, DisplayList *dlStart) {
@@ -63,7 +73,7 @@ index dccaa87..fc6d486 100644
  
          state->dlCpuProfiler.start();
  
-@@ -169,7 +181,30 @@ namespace RT64 {
+@@ -169,7 +184,70 @@ namespace RT64 {
          DisplayList *dl = dlStart;
          uint8_t opCode;
          GBIFunction func;
@@ -81,6 +91,46 @@ index dccaa87..fc6d486 100644
 +                break;
 +            }
 +
++            // GAUNTLET_PATCH: Gauntlet Legends starts the RSP while it is still writing the display list. The part that is
++            // ready ends with a branch to itself, which holds the RSP there; once more commands follow, the game clears
++            // that branch (first w0, then w1). Wait for that instead of running the branch: its words could be read half
++            // cleared, as a branch to address 0, and the renderer then ran the game's own code as commands.
++            {
++                const volatile uint32_t *words = reinterpret_cast<const volatile uint32_t *>(dl);
++                const uint32_t w0 = words[0];
++                if ((w0 == 0xDE010000) && (hleGBI->ucode == GBIUCode::F3DEX2)) {
++                    const uint32_t w1 = words[1];
++                    if (words[0] != w0) {
++                        continue; // Cleared between the two reads: read it again.
++                    }
++
++                    if (state->rsp->fromSegmentedMasked(w1) == uint32_t(dlOffset)) {
++                        const auto waitStart = std::chrono::steady_clock::now();
++                        std::chrono::steady_clock::duration waited{};
++                        while ((words[0] == w0) && (waited < std::chrono::seconds(5))) {
++                            if (waited < std::chrono::milliseconds(2)) {
++                                std::this_thread::yield();
++                            }
++                            else {
++                                std::this_thread::sleep_for(std::chrono::milliseconds(1));
++                            }
++                            waited = std::chrono::steady_clock::now() - waitStart;
++                        }
++
++                        if (words[0] != w0) {
++                            dl++; // The cleared branch is a no-op.
++                            continue;
++                        }
++
++                        static int reports = 0;
++                        if (reports++ < 8) {
++                            fprintf(stderr, "[rt64] display list 0x%08X was never finished by the game; rest of the list skipped\n", dlStartAdddress);
++                        }
++                        break;
++                    }
++                }
++            }
++
 +            // GAUNTLET_PATCH: give up on a list that never ends. Garbage that branches back into itself would otherwise
 +            // spin here forever and freeze the game, which waits for the frame (seen right after saving).
 +            if (++commandCount > MaxCommands) {
@@ -95,19 +145,29 @@ index dccaa87..fc6d486 100644
  
              if ((extendedOpCode != 0) && (opCode == extendedOpCode)) {
 diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
-index c852a16..329e4c6 100644
+index c852a16..6ce8424 100644
 --- a/src/hle/rt64_rdp.cpp
 +++ b/src/hle/rt64_rdp.cpp
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  
  #include "rt64_rdp.h"
  
 +#include <algorithm>
++#include <atomic>
 +
  #include <cassert>
  
  #include "../include/rt64_extended_gbi.h"
-@@ -242,6 +244,7 @@ namespace RT64 {
+@@ -26,6 +29,8 @@
+ #endif
+ 
+ namespace RT64 {
++    extern std::atomic<bool> gauntletClip3DTo43; // GAUNTLET_PATCH: title and menu screens (rt64_framebuffer_renderer.cpp)
++
+     // RDP
+     static uint8_t getCommandLength(uint32_t commandId) {
+         if (commandId == (G_TEXRECT & 0x3F) || commandId == (G_TEXRECTFLIP & 0x3F)) {
+@@ -242,6 +247,7 @@ namespace RT64 {
              (colorImage.width != width) ||
              (colorImage.address != newAddress))
          {
@@ -115,7 +175,7 @@ index c852a16..329e4c6 100644
              colorImage.fmt = fmt;
              colorImage.siz = siz;
              colorImage.width = width;
-@@ -1276,6 +1279,74 @@ namespace RT64 {
+@@ -1276,6 +1282,85 @@ namespace RT64 {
              state->updateDrawStatusAttribute(DrawAttribute::Texture);
          }
          
@@ -128,6 +188,17 @@ index c852a16..329e4c6 100644
 +        {
 +            const int32_t screenW = int32_t(colorImage.width) * 4;
 +            const int32_t panelW = screenW / 4;
++            // On the title and menu screens the art is 4:3. Backgrounds drawn in full-width strips (the Options screens)
++            // would be stretched to the window: keep them centered. Below y=160 the code after this decides, because the
++            // player panels are drawn there.
++            if (gauntletClip3DTo43.load(std::memory_order_relaxed) && (colorImage.width == 416) && !flip &&
++                (extAlignment.leftOrigin == G_EX_ORIGIN_NONE) && (uly < 160 * 4) && (ulx <= 0) && (lrx >= screenW - 16)) {
++                ExtendedAlignment centered = extAlignment;
++                centered.leftOrigin = centered.rightOrigin = G_EX_ORIGIN_CENTER;
++                drawTexRectAligned(ulx - screenW / 2, uly, lrx - screenW / 2, lry, tile, uls, ult, dsdx, dtdy, flip, centered);
++                return;
++            }
++
 +            if ((colorImage.width == 416) && !flip && (extAlignment.leftOrigin == G_EX_ORIGIN_NONE) && (uly >= 160 * 4) && (lrx > ulx)) {
 +                // The HUD strips are copied from the offscreen HUD buffer in 1-cycle mode; full-width copies of the menu
 +                // background or of the previous frame (2-cycle) are not panels and are left alone. Only rectangles drawn
@@ -206,10 +277,50 @@ index b2022d1..596c7c3 100644
  };
 \ No newline at end of file
 diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
-index ea0c1ac..4fd446a 100644
+index ea0c1ac..779bc08 100644
 --- a/src/hle/rt64_rsp.cpp
 +++ b/src/hle/rt64_rsp.cpp
-@@ -1013,6 +1013,20 @@ namespace RT64 {
+@@ -740,10 +740,28 @@ namespace RT64 {
+         }
+     }
+     
++    // GAUNTLET_PATCH: a conditional branch on a vertex that isn't loaded in this workload (garbage or stale display
++    // list) would read past the vertex data and crash. Such a branch is reported and not taken.
++    static bool gauntletBranchVertexValid(const char *name, uint32_t vtxIndex, const std::array<uint32_t, RSP_MAX_VERTICES> &indices, size_t vertexCount, uint32_t branchDl) {
++        if ((vtxIndex < indices.size()) && (indices[vtxIndex] < vertexCount)) {
++            return true;
++        }
++        static int reports = 0;
++        if (reports++ < 8) {
++            fprintf(stderr, "[rt64] %s to 0x%08X ignored: vertex slot %u -> %u not loaded (have %zu)\n", name, branchDl, vtxIndex,
++                (vtxIndex < indices.size()) ? indices[vtxIndex] : 0xFFFFFFFFU, vertexCount);
++        }
++        return false;
++    }
++
+     void RSP::branchZ(uint32_t branchDl, uint16_t vtxIndex, uint32_t zValue, DisplayList **dl) {
+         const bool forceBranch = state->ext.enhancementConfig->f3dex.forceBranch || extended.forceBranch;
+         const int workloadCursor = state->ext.workloadQueue->writeCursor;
+         const Workload &workload = state->ext.workloadQueue->workloads[workloadCursor];
++        if (!gauntletBranchVertexValid("branchZ", vtxIndex, indices, workload.drawData.posScreen.size(), branchDl)) {
++            return;
++        }
++
+         const uint32_t globalIndex = indices[vtxIndex];
+         const float screenZ = workload.drawData.posScreen[globalIndex][2] * DepthRange;
+         const float zValueFloat = zValue / 65536.0f;
+@@ -757,6 +775,10 @@ namespace RT64 {
+         const bool forceBranch = state->ext.enhancementConfig->f3dex.forceBranch || extended.forceBranch;
+         const int workloadCursor = state->ext.workloadQueue->writeCursor;
+         const Workload &workload = state->ext.workloadQueue->workloads[workloadCursor];
++        if (!gauntletBranchVertexValid("branchW", vtxIndex, indices, workload.drawData.posTransformed.size(), branchDl)) {
++            return;
++        }
++
+         const uint32_t globalIndex = indices[vtxIndex];
+         const float posW = workload.drawData.posTransformed[globalIndex][3];
+         if (forceBranch || (posW < static_cast<float>(wValue))) {
+@@ -1013,6 +1035,20 @@ namespace RT64 {
              used[a] = used[b] = used[c] = true;
          }
  
