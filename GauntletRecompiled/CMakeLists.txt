@@ -72,6 +72,8 @@ add_executable(GauntletRecompiled
     src/launcher.cpp
     src/window_state.cpp
     src/steam_shortcut.cpp
+    src/ingame_menu.cpp
+    src/ui/ui_renderer_rt64.cpp
     src/app.rc
     src/ui/RmlUi_Renderer_SDL.cpp
     ${EXT_LIB}/RmlUi/Backends/RmlUi_Platform_SDL.cpp
@@ -95,6 +97,17 @@ target_include_directories(GauntletRecompiled PRIVATE
     ${RECOMP_OUT}
     ${CMAKE_BINARY_DIR}/rt64/src
 )
+
+# Shaders of the in-game menu renderer (src/ui/ui_renderer_rt64.cpp), compiled with RT64's DXC and embedded.
+set(DXC "${EXT_LIB}/rt64/src/contrib/dxc/bin/x64/dxc.exe")
+set(DXC_COMMON_OPTS "-I${EXT_LIB}/rt64/src")
+set(DXC_DXIL_OPTS "-Wno-ignored-attributes")
+set(DXC_SPV_OPTS "-spirv" "-fspv-target-env=vulkan1.0" "-fvk-use-dx-layout")
+set(DXC_PS_OPTS "${DXC_COMMON_OPTS}" "-E" "PSMain" "-T ps_6_3")
+set(DXC_VS_OPTS "${DXC_COMMON_OPTS}" "-E" "VSMain" "-T vs_6_3" "-fvk-invert-y")
+build_vertex_shader(GauntletRecompiled "shaders/InterfaceVS.hlsl" "shaders/InterfaceVS.hlsl")
+build_pixel_shader(GauntletRecompiled "shaders/InterfacePS.hlsl" "shaders/InterfacePS.hlsl")
+target_include_directories(GauntletRecompiled PRIVATE ${CMAKE_BINARY_DIR}/shaders)
 
 include(FetchContent)
 if (WIN32)

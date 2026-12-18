@@ -199,3 +199,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .mod-meta { color: #9c8c6c; font-size: 15dp; }
 .mod-desc { font-size: 16dp; margin-top: 4dp; }
 .mod .opt { margin: 0 0 0 16dp; width: 140dp; text-align: center; }
+
+/* In-game menu (ingame_menu.cpp): the same pages over the paused game, which shows dimmed behind them. */
+body.ingame { decorator: none; background-color: #050403c8; }
+body.ingame .glow { opacity: 0.6; }
