@@ -50,3 +50,10 @@ O repositório não contém nada do jogo. A ROM (Gauntlet Legends (USA).z64) é 
    painéis de jogador do HUD vão para as bordas da tela sem esticar (patch do RT64, ver `patches/rt64.patch`).
    A tela de título e os menus têm arte 2D em 4:3: ficam centralizados, com barras pretas dos lados (o 3D
    deles também fica na área 4:3); só os painéis vão para as bordas. Nesse modo a janela abre em 16:9.
+
+## Licença
+
+GPL-3.0 (veja `LICENSE`), a mesma do N64ModernRuntime e do Zelda64Recomp, de onde vem o renderizador da
+interface (`GauntletRecompiled/src/ui/ui_renderer_rt64.cpp` e os shaders `Interface*.hlsl`). Este repositório não
+contém nada do jogo: é preciso ter a sua própria cópia da ROM. Gauntlet Legends é marca dos seus respectivos donos;
+este projeto não tem ligação com eles.
