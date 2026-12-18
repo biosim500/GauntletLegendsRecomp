@@ -1,0 +1,10 @@
+# Textures that tools/make_hd_textures.ps1 remasters: RT64 hash (from the dump) and a note.
+# Strips of one image (same RDRAM address) are joined before scaling so the seams match.
+73a909e1406bd56e  gothic font (subtitles, titles), lower case and A-I
+7193ae4da5d022b1  gothic font, J-Z and digits
+9643e8a641d62516  gothic font, punctuation
+a64280279eaa3106  menu font (CONTINUE, OPTIONS, HUD numbers)
+ffa3cdb168828b68  menu font, second size
+9bd95fed4a29aa91  small font (MINOTAUR, copyright lines)
+b97a8b7a3a56cf53  small font, second copy
+a3a957b5cc6279f3  small digits

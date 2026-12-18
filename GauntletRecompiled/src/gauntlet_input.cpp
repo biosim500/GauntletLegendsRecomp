@@ -9,12 +9,14 @@
 #include "SDL.h"
 #include "gauntlet.h"
 #include "gauntlet_bindings.h"
+#include "gauntlet_menu.h"
 
 namespace {
     struct PadState { uint16_t buttons = 0; float x = 0, y = 0; bool connected = false; };
     std::array<PadState, 4> pads{};
     std::array<SDL_GameController*, 4> controllers{};
     std::mutex input_mutex;
+    bool hold_until_release = false;   // while and after the in-game menu: the game gets no input
 
     // The mapping turned into SDL values, rebuilt when it changes.
     struct CompiledAction {
@@ -113,6 +115,15 @@ void gauntlet::poll_input() {
             }
         }
         pads[p] = s;
+    }
+    // The in-game menu takes the input while it is open (the game keeps running); after it closes, what is still
+    // held from closing it is ignored until released.
+    if (menu::is_open()) hold_until_release = true;
+    if (hold_until_release) {
+        bool held = false;
+        for (const PadState& s : pads) held |= s.buttons != 0 || s.x != 0 || s.y != 0;
+        if (held) for (PadState& s : pads) { s.buttons = 0; s.x = s.y = 0; }
+        else hold_until_release = false;
     }
 }
 

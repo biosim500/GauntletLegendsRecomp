@@ -24,6 +24,7 @@
 #include "steam_shortcut.h"
 #include "gauntlet_bindings.h"
 #include "librecomp/mods.hpp"
+#include "gauntlet_ui.h"
 
 namespace fs = std::filesystem;
 
@@ -133,6 +134,14 @@ namespace {
         { "c_rt64", { "Renderizador de gráficos de N64", "N64 graphics renderer" } },
         { "c_decomp", { "Decompilação do jogo, usada para os símbolos", "Decompilation of the game, used for symbols" } },
         { "c_libs", { "Interface, janela e áudio, fontes", "Interface, window and audio, fonts" } },
+        { "game", { "JOGO", "GAME" } },
+        { "paused", { "Menu", "Menu" } },
+        { "paused_lead", { "O jogo continua por trás, sem receber os botões. Para parar a ação, aperte Start no jogo antes de abrir o menu.", "The game keeps running behind it, without your input. To stop the action, press Start in the game before opening the menu." } },
+        { "resume", { "CONTINUAR", "RESUME" } },
+        { "quit_game", { "SAIR DO JOGO", "QUIT GAME" } },
+        { "key_menu", { "Abre e fecha o menu de opções", "Opens and closes the options menu" } },
+        { "graphics_lead_game", { "Aplicadas na hora. A API gráfica muda ao abrir o jogo de novo.", "Applied right away. The graphics API changes the next time the game starts." } },
+        { "key_close_game", { "Sai do jogo (o Controller Pak é salvo a cada gravação; o progresso desde a última gravação se perde)", "Quits the game (the Controller Pak is written on every save; progress since the last save is lost)" } },
         { "about_trademark", { "Gauntlet é marca registrada de seus respectivos donos. Projeto sem fins lucrativos e sem vínculo com eles.",
                                "Gauntlet is a trademark of its respective owners. Non-profit project with no affiliation to them." } },
     };
@@ -152,6 +161,7 @@ namespace {
         int steam = 0;               // 0 = no Steam, 1 = not in the library, 2 = in the library
         Rml::String steam_msg = "";  // string key of the last Add to Steam outcome
         int mod_count = 0;
+        bool in_game = false;        // the same pages, opened as the in-game menu (ingame_menu.cpp)
     } m;
 
 
@@ -293,8 +303,8 @@ namespace {
             }
         }
     } mod_list_listener;
-    enum class Outcome { Running, Start, Quit };
-    Outcome outcome = Outcome::Running;
+    using Request = gauntlet::ui::Request;
+    Request request = Request::None;   // what the page asked the host for (start the game / resume, quit)
     SDL_Window* launcher_window = nullptr;
 
     std::string system_language() {
@@ -392,15 +402,6 @@ namespace {
         if (Rml::Element* e = ctx->GetFocusElement()) e->Click();
     }
 
-    // RmlUi messages (missing files, markup errors) go to stderr.
-    class LauncherSystemInterface : public SystemInterface_SDL {
-    public:
-        bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
-            if (type <= Rml::Log::LT_WARNING) fprintf(stderr, "[launcher] %s\n", message.c_str());
-            return true;
-        }
-    };
-
     bool inside(Rml::Element* e, const char* cls) {
         for (; e; e = e->GetParentNode()) if (e->IsClassSet(cls)) return true;
         return false;
@@ -437,65 +438,41 @@ namespace {
         }
     }
 
-    // Back (Esc / B): from the open section to its sidebar entry, and from the sidebar to "Play".
-    void go_back(Rml::Context* ctx, Rml::ElementDocument* doc, Rml::DataModelHandle handle) {
+    // The page being shown, shared by the launcher and the in-game menu (one at a time).
+    Rml::Context* ctx = nullptr;
+    Rml::ElementDocument* doc = nullptr;
+    Rml::DataModelHandle handle;
+    Rml::String shown_section, shown_lang;
+    int stick_dir_x = 0, stick_dir_y = 0;
+
+    // Back (Esc / B): from the open section to its sidebar entry, and from the sidebar to the first page.
+    // Returns false when there is nothing to go back to.
+    bool go_back() {
         Rml::Element* f = ctx->GetFocusElement();
         if (inside(f, "content")) {
             if (Rml::Element* nav = doc->QuerySelector(".nav.selected")) nav->Focus(true);
+            return true;
         }
-        else if (m.section != "play") {
+        if (m.section != "play") {
             m.section = "play";
             handle.DirtyVariable("section");
+            return true;
         }
+        return false;
     }
 }
 
-bool gauntlet::run_launcher(SDL_Window* window) {
-    launcher_window = window;
-    recomp::check_all_stored_roms();
-    install_rom_next_to_exe();
-    load_model();
-
-    // Hold Shift while starting to bring the launcher back when it is set to be skipped.
-    if (m.skip_launcher && m.rom_ok && !(SDL_GetModState() & KMOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
-        return true;
-    }
-
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!renderer) {
-        fprintf(stderr, "[launcher] no SDL renderer (%s), starting the game directly\n", SDL_GetError());
-        return m.rom_ok;
-    }
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-
-    NFD_Init();
-    RenderInterface_SDL render_interface{ renderer };
-    LauncherSystemInterface system_interface;
-    system_interface.SetWindow(window);
-    Rml::SetRenderInterface(&render_interface);
-    Rml::SetSystemInterface(&system_interface);
-    Rml::Initialise();
-
+Rml::ElementDocument* gauntlet::ui::create(Rml::Context* context, bool in_game) {
+    ctx = context;
+    m.in_game = in_game;
+    request = Request::None;
     const fs::path assets = exe_dir() / "assets";
-    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Regular.ttf").string());
-    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Bold.ttf").string());
-    Rml::LoadFontFace((assets / "fonts" / "Cinzel.ttf").string());   // titles; a variable font, all its weights are loaded
-
-    int w = 0, h = 0;
-    SDL_GetRendererOutputSize(renderer, &w, &h);
-    Rml::Context* ctx = Rml::CreateContext("launcher", Rml::Vector2i{ w, h });
-    auto update_scale = [&](int width, int height) {
-        // Lay out for a 1440x1080 canvas and scale it to the window.
-        ctx->SetDimensions(Rml::Vector2i{ width, height });
-        ctx->SetDensityIndependentPixelRatio(std::min(width / 1440.0f, height / 1080.0f) * 1.0f);
-    };
-    update_scale(w, h);
-    fprintf(stderr, "[launcher] %dx%d, rom %s\n", w, h, m.rom_ok ? "ready" : "missing");
 
     Rml::DataModelConstructor ctor = ctx->CreateDataModel("launcher");
     ctor.Bind("section", &m.section);
     ctor.Bind("lang", &m.lang);
     ctor.Bind("version", &m.version);
+    ctor.Bind("in_game", &m.in_game);
     ctor.Bind("rom_ok", &m.rom_ok);
     ctor.Bind("rom_error", &m.rom_error);
     ctor.Bind("pak_exists", &m.pak_exists);
@@ -521,11 +498,11 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         return Rml::Variant{ Rml::String{ lang == "pt" ? it->second.pt : it->second.en } };
     });
     ctor.BindEventCallback("start", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
-        if (m.rom_ok) outcome = Outcome::Start;
+        if (m.in_game || m.rom_ok) request = Request::Start;
         else select_rom(handle);
     });
     ctor.BindEventCallback("select_rom", [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) { select_rom(handle); });
-    ctor.BindEventCallback("quit", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { outcome = Outcome::Quit; });
+    ctor.BindEventCallback("quit", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { request = Request::Quit; });
     ctor.BindEventCallback("open_pak_folder", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         fs::path folder = gauntlet::pak_file().parent_path();
         ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -534,7 +511,7 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         if (m.steam == (int)gauntlet::steam::Status::Added) {
             // The game is started by Steam from now on, so this launcher closes.
             gauntlet::steam::open_in_steam();
-            outcome = Outcome::Quit;
+            request = Request::Quit;
             return;
         }
         wchar_t exe[MAX_PATH]{};
@@ -579,16 +556,16 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         recomp::mods::scan_mods();
         fill_mod_list(mod_list_listener.doc, handle);
     });
-    Rml::DataModelHandle handle = ctor.GetModelHandle();
+    handle = ctor.GetModelHandle();
     refresh_binds(handle);   // fill the table before the page reads it
 
-    Rml::ElementDocument* doc = ctx->LoadDocument((assets / "launcher.rml").string());
+    doc = ctx->LoadDocument((assets / "launcher.rml").string());
     if (!doc) {
         fprintf(stderr, "[launcher] could not load %s\n", (assets / "launcher.rml").string().c_str());
-        outcome = m.rom_ok ? Outcome::Start : Outcome::Quit;
+        return nullptr;
     }
-    else {
-        doc->Show();
+    doc->SetClass("ingame", in_game);
+    if (!in_game) {
         // Mods: the runtime scans again when the game starts; this scan is only for the list.
         recomp::mods::initialize_mods();
         recomp::mods::scan_mods();
@@ -596,27 +573,180 @@ bool gauntlet::run_launcher(SDL_Window* window) {
         mod_list_listener.handle = handle;
         if (Rml::Element* list = doc->GetElementById("mod-list")) list->AddEventListener(Rml::EventId::Click, &mod_list_listener);
         fill_mod_list(doc, handle);
+    }
+    shown_section = m.section;
+    shown_lang = m.lang;
+    return doc;
+}
+
+void gauntlet::ui::show() {
+    // The in-game menu opens on its first page, with the settings as they are now.
+    load_model();
+    m.section = "play";
+    shown_section = m.section;
+    capture_id.clear();
+    stick_dir_x = stick_dir_y = 0;
+    handle.DirtyAllVariables();
+    doc->Show();
+    ctx->Update();
+    if (Rml::Element* start = doc->GetElementById("start")) start->Focus(false);
+}
+
+void gauntlet::ui::resize(int width, int height) {
+    // Lay out for a 1440x1080 canvas and scale it to the window.
+    ctx->SetDimensions(Rml::Vector2i{ width, height });
+    ctx->SetDensityIndependentPixelRatio(std::min(width / 1440.0f, height / 1080.0f));
+}
+
+void gauntlet::ui::process_event(const SDL_Event& event) {
+    SDL_Event ev = event;   // RmlSDL takes a non-const event
+    if (capture_event(ev)) return;
+    switch (ev.type) {
+        case SDL_CONTROLLERBUTTONDOWN:
+            switch (ev.cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_DPAD_UP: press(ctx, Rml::Input::KI_UP); break;
+                case SDL_CONTROLLER_BUTTON_DPAD_DOWN: press(ctx, Rml::Input::KI_DOWN); break;
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: press(ctx, Rml::Input::KI_LEFT); break;
+                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: press(ctx, Rml::Input::KI_RIGHT); break;
+                case SDL_CONTROLLER_BUTTON_A: click_focus(ctx); break;
+                case SDL_CONTROLLER_BUTTON_B: if (!go_back() && m.in_game) request = Request::Start; break;
+                case SDL_CONTROLLER_BUTTON_START: if (m.in_game || m.rom_ok) request = Request::Start; break;
+                case SDL_CONTROLLER_BUTTON_BACK: if (m.in_game) request = Request::Start; break;
+            }
+            break;
+        case SDL_CONTROLLERAXISMOTION: {
+            const int dead = 20000;
+            if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
+                int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
+                if (dir != stick_dir_x && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_RIGHT : Rml::Input::KI_LEFT);
+                stick_dir_x = dir;
+            }
+            else if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
+                int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
+                if (dir != stick_dir_y && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_DOWN : Rml::Input::KI_UP);
+                stick_dir_y = dir;
+            }
+            break;
+        }
+        case SDL_KEYDOWN:
+            if (ev.key.keysym.sym == SDLK_RETURN || ev.key.keysym.sym == SDLK_KP_ENTER || ev.key.keysym.sym == SDLK_SPACE) {
+                click_focus(ctx);
+                break;
+            }
+            if (ev.key.keysym.sym == SDLK_ESCAPE) {
+                // In the game, Esc closes the menu it opened; in the launcher it goes back.
+                if (m.in_game) { if (!ev.key.repeat) request = Request::Start; }
+                else go_back();
+                break;
+            }
+            RmlSDL::InputEventHandler(ctx, ev);
+            break;
+        default:
+            RmlSDL::InputEventHandler(ctx, ev);
+            break;
+    }
+}
+
+void gauntlet::ui::update() {
+    if (!capture_id.empty() && SDL_GetTicks() - capture_started > 8000) capture_id.clear();   // nothing pressed: give up
+    refresh_binds(handle);
+    animate_torches(doc);
+    if (m.lang != shown_lang) { shown_lang = m.lang; if (!m.in_game) fill_mod_list(doc, handle); }
+    ctx->Update();
+    if (m.section != shown_section) {
+        // A section was picked from the sidebar: continue in its content (keyboard and gamepad users).
+        shown_section = m.section;
+        if (inside(ctx->GetFocusElement(), "sidebar")) focus_content(doc);
+        ctx->Update();
+    }
+    store_model();
+}
+
+gauntlet::ui::Request gauntlet::ui::take_request() {
+    Request r = request;
+    request = Request::None;
+    return r;
+}
+
+bool gauntlet::ui::capturing() {
+    return !capture_id.empty();
+}
+
+void gauntlet::ui::log_rml_message(Rml::Log::Type type, const Rml::String& message) {
+    if (type <= Rml::Log::LT_WARNING) fprintf(stderr, "[%s] %s\n", m.in_game ? "menu" : "launcher", message.c_str());
+}
+
+void gauntlet::ui::load_fonts() {
+    const fs::path assets = exe_dir() / "assets";
+    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Regular.ttf").string());
+    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Bold.ttf").string());
+    Rml::LoadFontFace((assets / "fonts" / "Cinzel.ttf").string());   // titles; a variable font, all its weights are loaded
+}
+
+namespace {
+    // RmlUi messages (missing files, markup errors) go to stderr.
+    class LauncherSystemInterface : public SystemInterface_SDL {
+    public:
+        bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
+            gauntlet::ui::log_rml_message(type, message);
+            return true;
+        }
+    };
+}
+
+bool gauntlet::run_launcher(SDL_Window* window) {
+    launcher_window = window;
+    recomp::check_all_stored_roms();
+    install_rom_next_to_exe();
+    load_model();
+
+    // Hold Shift while starting to bring the launcher back when it is set to be skipped.
+    if (m.skip_launcher && m.rom_ok && !(SDL_GetModState() & KMOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+        return true;
+    }
+
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer) {
+        fprintf(stderr, "[launcher] no SDL renderer (%s), starting the game directly\n", SDL_GetError());
+        return m.rom_ok;
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+    NFD_Init();
+    RenderInterface_SDL render_interface{ renderer };
+    LauncherSystemInterface system_interface;
+    system_interface.SetWindow(window);
+    Rml::SetRenderInterface(&render_interface);
+    Rml::SetSystemInterface(&system_interface);
+    Rml::Initialise();
+    ui::load_fonts();
+
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    Rml::Context* context = Rml::CreateContext("launcher", Rml::Vector2i{ w, h });
+    fprintf(stderr, "[launcher] %dx%d, rom %s\n", w, h, m.rom_ok ? "ready" : "missing");
+
+    bool running = ui::create(context, false) != nullptr;
+    if (running) ui::resize(w, h);
+    Request outcome = running ? Request::None : (m.rom_ok ? Request::Start : Request::Quit);
+    if (running) {
+        doc->Show();
         ctx->Update();
         if (Rml::Element* start = doc->GetElementById("start")) start->Focus(false);
     }
 
     std::unordered_map<SDL_JoystickID, SDL_GameController*> pads;
-    Rml::String shown_section = m.section;
-    Rml::String shown_lang = m.lang;
-    int stick_dir_x = 0, stick_dir_y = 0;
-    outcome = doc ? Outcome::Running : outcome;
-    while (outcome == Outcome::Running) {
+    while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
-            if (ev.type != SDL_QUIT && capture_event(ev)) continue;
             switch (ev.type) {
                 case SDL_QUIT:
-                    outcome = Outcome::Quit;
+                    request = Request::Quit;
                     break;
                 case SDL_WINDOWEVENT:
                     if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                         SDL_GetRendererOutputSize(renderer, &w, &h);
-                        update_scale(w, h);
+                        ui::resize(w, h);
                     }
                     break;
                 case SDL_CONTROLLERDEVICEADDED:
@@ -624,73 +754,30 @@ bool gauntlet::run_launcher(SDL_Window* window) {
                         pads[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))] = c;
                     }
                     break;
-                case SDL_CONTROLLERBUTTONDOWN:
-                    switch (ev.cbutton.button) {
-                        case SDL_CONTROLLER_BUTTON_DPAD_UP: press(ctx, Rml::Input::KI_UP); break;
-                        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: press(ctx, Rml::Input::KI_DOWN); break;
-                        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: press(ctx, Rml::Input::KI_LEFT); break;
-                        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: press(ctx, Rml::Input::KI_RIGHT); break;
-                        case SDL_CONTROLLER_BUTTON_A: click_focus(ctx); break;
-                        case SDL_CONTROLLER_BUTTON_B: go_back(ctx, doc, handle); break;
-                        case SDL_CONTROLLER_BUTTON_START: if (m.rom_ok) outcome = Outcome::Start; break;
-                    }
-                    break;
-                case SDL_CONTROLLERAXISMOTION: {
-                    const int dead = 20000;
-                    if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
-                        int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
-                        if (dir != stick_dir_x && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_RIGHT : Rml::Input::KI_LEFT);
-                        stick_dir_x = dir;
-                    }
-                    else if (ev.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
-                        int dir = ev.caxis.value > dead ? 1 : ev.caxis.value < -dead ? -1 : 0;
-                        if (dir != stick_dir_y && dir != 0) press(ctx, dir > 0 ? Rml::Input::KI_DOWN : Rml::Input::KI_UP);
-                        stick_dir_y = dir;
-                    }
-                    break;
-                }
-                case SDL_KEYDOWN:
-                    if (ev.key.keysym.sym == SDLK_RETURN || ev.key.keysym.sym == SDLK_KP_ENTER || ev.key.keysym.sym == SDLK_SPACE) {
-                        click_focus(ctx);
-                        break;
-                    }
-                    if (ev.key.keysym.sym == SDLK_ESCAPE) {
-                        go_back(ctx, doc, handle);
-                        break;
-                    }
-                    RmlSDL::InputEventHandler(ctx, ev);
-                    break;
                 default:
-                    RmlSDL::InputEventHandler(ctx, ev);
+                    ui::process_event(ev);
                     break;
             }
         }
 
-        if (!capture_id.empty() && SDL_GetTicks() - capture_started > 8000) capture_id.clear();   // nothing pressed: give up
-        refresh_binds(handle);
-        animate_torches(doc);
-        if (m.lang != shown_lang) { shown_lang = m.lang; fill_mod_list(doc, handle); }
-        ctx->Update();
-        if (m.section != shown_section) {
-            // A section was picked from the sidebar: continue in its content (keyboard and gamepad users).
-            shown_section = m.section;
-            if (inside(ctx->GetFocusElement(), "sidebar")) focus_content(doc);
-            ctx->Update();
-        }
+        ui::update();
+        outcome = ui::take_request();
+        running = outcome == Request::None;
         SDL_SetRenderDrawColor(renderer, 20, 17, 13, 255);
         SDL_RenderClear(renderer);
         render_interface.BeginFrame();
         ctx->Render();
         render_interface.EndFrame();
         SDL_RenderPresent(renderer);
-        store_model();
-        gauntlet::track_window(window, false, outcome != Outcome::Running);
+        gauntlet::track_window(window, false, !running);
     }
     store_model();
 
     for (auto& [id, c] : pads) SDL_GameControllerClose(c);
     Rml::Shutdown();
+    ctx = nullptr;
+    doc = nullptr;
     NFD_Quit();
     SDL_DestroyRenderer(renderer);
-    return outcome == Outcome::Start;
+    return outcome == Request::Start;
 }

@@ -1,10 +1,11 @@
-// RT64 renderer context, trimmed from Zelda64Recomp (no texture packs, no UI hooks).
+// RT64 renderer context, trimmed from Zelda64Recomp (no UI hooks; loads an optional HD texture pack).
 #include <memory>
 #include <cstring>
 #include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <string>
+#include <filesystem>
 
 #define HLSL_CPU
 #include "hle/rt64_application.h"
@@ -52,6 +53,29 @@ static ultramodern::renderer::GraphicsApi map_graphics_api(RT64::UserConfigurati
     }
 }
 
+// The player's settings (config.ini) as RT64 options. Used at start and when the in-game menu changes them.
+static void set_user_config(RT64::Application* app) {
+    using UC = RT64::UserConfiguration;
+    const gauntlet::Config& cfg = gauntlet::config();
+    if (cfg.resolution == 0) app->userConfig.resolution = UC::Resolution::WindowIntegerScale;
+    else if (cfg.resolution == 1) app->userConfig.resolution = UC::Resolution::Original;
+    else {
+        app->userConfig.resolution = UC::Resolution::Manual;
+        app->userConfig.resolutionMultiplier = cfg.resolution;
+    }
+    app->userConfig.downsampleMultiplier = 1;
+    app->userConfig.aspectRatio = cfg.aspect == 1 ? UC::AspectRatio::Expand : UC::AspectRatio::Original;
+    // Anchored 2D (the player panels, see the GAUNTLET_PATCH in rt64_rdp.cpp) follows the window edges.
+    app->userConfig.extAspectRatio = UC::AspectRatio::Expand;
+    const UC::Antialiasing msaa[] = { UC::Antialiasing::None, UC::Antialiasing::MSAA2X, UC::Antialiasing::MSAA4X, UC::Antialiasing::MSAA8X };
+    app->userConfig.antialiasing = msaa[cfg.msaa];
+    app->userConfig.refreshRate = cfg.refresh == 1 ? UC::RefreshRate::Display : UC::RefreshRate::Original;
+    const UC::Upscale2D up[] = { UC::Upscale2D::Original, UC::Upscale2D::ScaledOnly, UC::Upscale2D::All };
+    app->userConfig.upscale2D = up[cfg.upscale_2d];
+    app->userConfig.threePointFiltering = cfg.three_point;
+    app->userConfig.displayBuffering = UC::DisplayBuffering::Triple;
+}
+
 namespace {
 class GauntletRT64Context final : public ultramodern::renderer::RendererContext {
 public:
@@ -95,25 +119,9 @@ public:
         appConfig.useConfigurationFile = false;
         app = std::make_unique<RT64::Application>(appCore, appConfig);
 
+        set_user_config(app.get());
         using UC = RT64::UserConfiguration;
         const gauntlet::Config& cfg = gauntlet::config();
-        if (cfg.resolution == 0) app->userConfig.resolution = UC::Resolution::WindowIntegerScale;
-        else if (cfg.resolution == 1) app->userConfig.resolution = UC::Resolution::Original;
-        else {
-            app->userConfig.resolution = UC::Resolution::Manual;
-            app->userConfig.resolutionMultiplier = cfg.resolution;
-        }
-        app->userConfig.downsampleMultiplier = 1;
-        app->userConfig.aspectRatio = cfg.aspect == 1 ? UC::AspectRatio::Expand : UC::AspectRatio::Original;
-        // Anchored 2D (the player panels, see the GAUNTLET_PATCH in rt64_rdp.cpp) follows the window edges.
-        app->userConfig.extAspectRatio = UC::AspectRatio::Expand;
-        const UC::Antialiasing msaa[] = { UC::Antialiasing::None, UC::Antialiasing::MSAA2X, UC::Antialiasing::MSAA4X, UC::Antialiasing::MSAA8X };
-        app->userConfig.antialiasing = msaa[cfg.msaa];
-        app->userConfig.refreshRate = cfg.refresh == 1 ? UC::RefreshRate::Display : UC::RefreshRate::Original;
-        const UC::Upscale2D up[] = { UC::Upscale2D::Original, UC::Upscale2D::ScaledOnly, UC::Upscale2D::All };
-        app->userConfig.upscale2D = up[cfg.upscale_2d];
-        app->userConfig.threePointFiltering = cfg.three_point;
-        app->userConfig.displayBuffering = UC::DisplayBuffering::Triple;
         const UC::GraphicsAPI apis[] = { UC::GraphicsAPI::Automatic, UC::GraphicsAPI::D3D12, UC::GraphicsAPI::Vulkan };
         app->userConfig.graphicsAPI = apis[cfg.graphics_api];
         app->userConfig.developerMode = debug;
@@ -125,6 +133,23 @@ public:
         if (setup_result != ultramodern::renderer::SetupResult::Success) {
             app = nullptr;
         }
+        if (app) {
+            // HD textures: an RT64 texture pack in the "textures" folder next to the executable (made by
+            // tools/make_hd_textures.ps1 from the player's own game; it is not part of the repository).
+            wchar_t exe[MAX_PATH]{};
+            GetModuleFileNameW(nullptr, exe, MAX_PATH);
+            const std::filesystem::path pack = std::filesystem::path(exe).parent_path() / "textures";
+            if (std::filesystem::exists(pack / "rt64.json")) {
+                const bool ok = app->textureCache->loadReplacementDirectories({ RT64::ReplacementDirectory(pack) });
+                printf("[gfx] texture pack %s\n", ok ? "loaded" : "could not be loaded");
+            }
+            // GAUNTLET_DUMP_TEXTURES=<folder> writes every texture the game uses there (raw TMEM, see the tool).
+            if (const char* dump = std::getenv("GAUNTLET_DUMP_TEXTURES")) {
+                std::filesystem::create_directories(dump);
+                app->state->dumpingTexturesDirectory = std::filesystem::u8path(dump);
+                printf("[gfx] dumping textures to %s\n", dump);
+            }
+        }
     }
 
     ~GauntletRT64Context() override = default;
@@ -132,7 +157,16 @@ public:
     bool valid() override { return static_cast<bool>(app); }
 
     bool update_config(const ultramodern::renderer::GraphicsConfig&, const ultramodern::renderer::GraphicsConfig&) override {
-        return false;
+        // Asked by the in-game menu (ultramodern::trigger_config_action) after a setting changed.
+        const int msaa = gauntlet::config().msaa;
+        set_user_config(app.get());
+        app->updateUserConfig(true);
+        if (msaa != applied_msaa) {
+            app->updateMultisampling();
+            applied_msaa = msaa;
+        }
+        printf("[gfx] settings changed: resolution %d, aspect %d, msaa %d, refresh %d\n", gauntlet::config().resolution, gauntlet::config().aspect, msaa, gauntlet::config().refresh);
+        return false;   // the runtime's own config is not used
     }
 
     void enable_instant_present() override {
@@ -176,6 +210,7 @@ public:
 
 private:
     std::unique_ptr<RT64::Application> app;
+    int applied_msaa = gauntlet::config().msaa;
 };
 }
 

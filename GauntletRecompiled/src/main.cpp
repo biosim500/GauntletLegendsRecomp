@@ -22,6 +22,7 @@
 
 #include "gauntlet.h"
 #include "gauntlet_config.h"
+#include "gauntlet_menu.h"
 
 namespace fs = std::filesystem;
 
@@ -97,15 +98,19 @@ static void update_gfx(void*) {
         if (e.type == SDL_QUIT) {
             gauntlet::track_window(window, true, true);
             ultramodern::quit();
+            continue;
         }
-        else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+        if (e.type == SDL_KEYDOWN && !e.key.repeat) {
             const bool alt_enter = e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT);
             if (e.key.keysym.sym == SDLK_F11 || alt_enter) {
                 const bool now = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
                 set_fullscreen(!now);
+                continue;
             }
         }
+        gauntlet::menu::handle_event(e);
     }
+    gauntlet::menu::main_thread_tasks();
     gauntlet::track_window(window, true, false);
 }
 
@@ -206,6 +211,7 @@ int main(int argc, char** argv) {
         return EXIT_SUCCESS;
     }
 
+    gauntlet::menu::install(window);
     recomp::rsp::callbacks_t rsp_callbacks{ .get_rsp_microcode = get_rsp_microcode };
     ultramodern::renderer::callbacks_t renderer_callbacks{ .create_render_context = gauntlet::create_render_context };
     ultramodern::gfx_callbacks_t gfx_callbacks{ .create_gfx = create_gfx, .create_window = create_window, .update_gfx = update_gfx };

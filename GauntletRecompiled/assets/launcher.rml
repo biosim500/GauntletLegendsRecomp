@@ -21,14 +21,14 @@
 <div class="root">
 
     <div class="sidebar panel">
-        <div id="nav-play" class="nav" data-class-selected="section == 'play'" data-event-click="section = 'play'">{{ lang | tr('play') }}</div>
+        <div id="nav-play" class="nav" data-class-selected="section == 'play'" data-event-click="section = 'play'"><span data-if="!in_game">{{ lang | tr('play') }}</span><span data-if="in_game">{{ lang | tr('game') }}</span></div>
         <div class="nav" data-class-selected="section == 'graphics'" data-event-click="section = 'graphics'">{{ lang | tr('graphics') }}</div>
         <div class="nav" data-class-selected="section == 'sound'" data-event-click="section = 'sound'">{{ lang | tr('sound') }}</div>
         <div class="nav" data-class-selected="section == 'controls'" data-event-click="section = 'controls'">{{ lang | tr('controls') }}</div>
-        <div class="nav" data-class-selected="section == 'mods'" data-event-click="section = 'mods'">{{ lang | tr('mods') }}</div>
+        <div data-if="!in_game" class="nav" data-class-selected="section == 'mods'" data-event-click="section = 'mods'">{{ lang | tr('mods') }}</div>
         <div class="nav" data-class-selected="section == 'pak'" data-event-click="section = 'pak'">{{ lang | tr('pak') }}</div>
         <div class="nav" data-class-selected="section == 'about'" data-event-click="section = 'about'">{{ lang | tr('about') }}</div>
-        <div class="nav exit" data-event-click="quit">{{ lang | tr('exit') }}</div>
+        <div class="nav exit" data-event-click="quit"><span data-if="!in_game">{{ lang | tr('exit') }}</span><span data-if="in_game">{{ lang | tr('quit_game') }}</span></div>
         <div class="version">v{{ version }}</div>
     </div>
 
@@ -37,15 +37,17 @@
         <!-- Play -->
         <div data-if="section == 'play'">
             <div class="header">
-                <h1>{{ lang | tr('play') }}</h1>
+                <h1 data-if="!in_game">{{ lang | tr('play') }}</h1>
+                <h1 data-if="in_game">{{ lang | tr('paused') }}</h1>
                 <div class="lang">
                     <div class="lang-btn" data-class-selected="lang == 'pt'" data-event-click="lang = 'pt'">Português (Brasil)</div>
                     <div class="lang-btn" data-class-selected="lang == 'en'" data-event-click="lang = 'en'">English</div>
                 </div>
             </div>
-            <p class="lead">{{ lang | tr('play_lead') }}</p>
+            <p data-if="!in_game" class="lead">{{ lang | tr('play_lead') }}</p>
+            <p data-if="in_game" class="lead">{{ lang | tr('paused_lead') }}</p>
 
-            <div data-if="!rom_ok" class="card">
+            <div data-if="!in_game && !rom_ok" class="card">
                 <div class="status-missing">{{ lang | tr('rom_missing') }}</div>
                 <p>{{ lang | tr('rom_missing_text') }}</p>
                 <p data-if="rom_error != ''" class="error">{{ lang | tr(rom_error) }}</p>
@@ -53,21 +55,21 @@
                 <div class="btn" data-event-click="select_rom">{{ lang | tr('select_rom') }}</div>
             </div>
 
-            <div id="start" class="start" data-class-disabled="!rom_ok" data-event-click="start">{{ lang | tr('start') }}</div>
+            <div id="start" class="start" data-class-disabled="!in_game && !rom_ok" data-event-click="start"><span data-if="!in_game">{{ lang | tr('start') }}</span><span data-if="in_game">{{ lang | tr('resume') }}</span></div>
 
-            <div data-if="rom_ok" class="row">
+            <div data-if="!in_game && rom_ok" class="row">
                 <div class="gem green"></div>
                 <div class="rom-line"><span class="ok">{{ lang | tr('rom_ready') }}.</span> {{ lang | tr('rom_ready_text') }}</div>
                 <div class="btn" data-event-click="select_rom">{{ lang | tr('change_rom') }}</div>
             </div>
-            <p data-if="rom_ok && rom_error != ''" class="error">{{ lang | tr(rom_error) }}</p>
+            <p data-if="!in_game && rom_ok && rom_error != ''" class="error">{{ lang | tr(rom_error) }}</p>
 
-            <div class="row">
+            <div data-if="!in_game" class="row">
                 <div class="opt" data-class-selected="skip_launcher" data-event-click="skip_launcher = !skip_launcher">{{ lang | tr('skip_launcher') }}: <span data-if="skip_launcher">{{ lang | tr('on') }}</span><span data-if="!skip_launcher">{{ lang | tr('off') }}</span></div>
                 <div class="row-hint">{{ lang | tr('skip_launcher_hint') }}</div>
             </div>
 
-            <div data-if="steam != 0" class="card">
+            <div data-if="!in_game && steam != 0" class="card">
                 <div class="status-ok">Steam</div>
                 <p data-if="steam == 1">{{ lang | tr('steam_text_add') }}</p>
                 <p data-if="steam == 2">{{ lang | tr('steam_text_added') }}</p>
@@ -78,13 +80,15 @@
 
             <h2>{{ lang | tr('during_game') }}</h2>
             <div class="key-row"><div class="k">F11 / Alt+Enter</div><div>{{ lang | tr('key_fullscreen') }}</div></div>
-            <div class="key-row"><div class="k">{{ lang | tr('key_close_label') }}</div><div>{{ lang | tr('key_close') }}</div></div>
+            <div class="key-row"><div class="k">Esc / Back · Create</div><div>{{ lang | tr('key_menu') }}</div></div>
+            <div class="key-row"><div class="k">{{ lang | tr('key_close_label') }}</div><div data-if="!in_game">{{ lang | tr('key_close') }}</div><div data-if="in_game">{{ lang | tr('key_close_game') }}</div></div>
         </div>
 
         <!-- Graphics -->
         <div data-if="section == 'graphics'">
             <h1>{{ lang | tr('graphics') }}</h1>
-            <p class="lead">{{ lang | tr('graphics_lead') }}</p>
+            <p data-if="!in_game" class="lead">{{ lang | tr('graphics_lead') }}</p>
+            <p data-if="in_game" class="lead">{{ lang | tr('graphics_lead_game') }}</p>
 
             <div class="row"><div class="row-label">{{ lang | tr('resolution') }}</div><div class="opts">
                 <div class="opt" data-class-selected="resolution == 0" data-event-click="resolution = 0">{{ lang | tr('res_window') }}</div>
