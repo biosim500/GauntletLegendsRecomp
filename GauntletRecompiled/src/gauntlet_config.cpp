@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "gauntlet_config.h"
@@ -28,9 +29,24 @@ namespace {
 
 gauntlet::Config& gauntlet::config() { return current; }
 
+// RecompLauncher (recomplauncher.json) gives the game one folder for everything it writes, and passes it here.
+fs::path gauntlet::recomp_launcher_data() {
+    wchar_t buf[32768];
+    const DWORD n = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", buf, (DWORD)std::size(buf));
+    return (n > 0 && n < std::size(buf)) ? fs::path{ buf } : fs::path{};
+}
+
+std::string gauntlet::utf8(const fs::path& p) {
+    const std::u8string s = p.u8string();
+    return { s.begin(), s.end() };
+}
+
 fs::path gauntlet::app_folder() {
-    const char* appdata = std::getenv("LOCALAPPDATA");
-    fs::path p = appdata ? fs::path{ appdata } / "GauntletRecompiled" : fs::path{ "." } / "config";
+    fs::path p = recomp_launcher_data();
+    if (p.empty()) {
+        const char* appdata = std::getenv("LOCALAPPDATA");
+        p = appdata ? fs::path{ appdata } / "GauntletRecompiled" : fs::path{ "." } / "config";
+    }
     std::error_code ec;
     fs::create_directories(p, ec);
     return p;
@@ -95,7 +111,7 @@ void gauntlet::save_config() {
     }
     // Replace the old file in one step; if that fails, write it directly (never lose the user's choice).
     if (!MoveFileExW(tmp.c_str(), config_file().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        fprintf(stderr, "[config] could not replace %s (error %lu), writing it directly\n", config_file().string().c_str(), GetLastError());
+        fprintf(stderr, "[config] could not replace %s (error %lu), writing it directly\n", utf8(config_file()).c_str(), GetLastError());
         std::error_code ec;
         fs::copy_file(tmp, config_file(), fs::copy_options::overwrite_existing, ec);
         fs::remove(tmp, ec);

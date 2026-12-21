@@ -7,7 +7,7 @@
 //   __osContRamRead   - read one 32-byte block of pak memory
 //   __osContRamWrite  - write one 32-byte block
 // The pak is a plain 32KB image in the standard .mpk layout (the same raw format Mupen64Plus uses),
-// stored next to the executable as "gauntlet_legends.mpk". Only port 1 has a pak.
+// stored next to the executable as "gauntlet_legends.mpk" (or in RecompLauncher's data folder). Only port 1 has a pak.
 
 #include <array>
 #include <cstdint>
@@ -35,6 +35,7 @@ namespace {
     std::mutex pak_mutex;
 
     std::filesystem::path pak_path() {
+        if (const auto data = gauntlet::recomp_launcher_data(); !data.empty()) return data / "gauntlet_legends.mpk";
         wchar_t exe[MAX_PATH];
         DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::filesystem::path p = (n > 0 && n < MAX_PATH) ? std::filesystem::path(exe).parent_path() : std::filesystem::path(".");
@@ -79,12 +80,12 @@ namespace {
         std::filesystem::path tmp = p; tmp += ".tmp";
         {
             std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            if (!f) { fprintf(stderr, "[pak] cannot write %s\n", tmp.string().c_str()); return; }
+            if (!f) { fprintf(stderr, "[pak] cannot write %s\n", gauntlet::utf8(tmp).c_str()); return; }
             f.write((const char*)pak.data(), pak.size());
         }
         std::error_code ec;
         std::filesystem::rename(tmp, p, ec);
-        if (ec) fprintf(stderr, "[pak] cannot replace %s: %s\n", p.string().c_str(), ec.message().c_str());
+        if (ec) fprintf(stderr, "[pak] cannot replace %s: %s\n", gauntlet::utf8(p).c_str(), ec.message().c_str());
     }
 
     void load_pak() {
@@ -93,10 +94,10 @@ namespace {
         std::filesystem::path p = pak_path();
         std::ifstream f(p, std::ios::binary);
         if (f && f.read((char*)pak.data(), pak.size()) && f.gcount() == (std::streamsize)pak.size()) {
-            printf("[pak] loaded %s\n", p.string().c_str());
+            printf("[pak] loaded %s\n", gauntlet::utf8(p).c_str());
             return;
         }
-        printf("[pak] no pak image, creating a formatted one at %s\n", p.string().c_str());
+        printf("[pak] no pak image, creating a formatted one at %s\n", gauntlet::utf8(p).c_str());
         format_pak();
         save_pak();
     }

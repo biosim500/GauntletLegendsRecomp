@@ -52,6 +52,7 @@ namespace {
         system_interface.SetWindow(window);
         Rml::SetRenderInterface(renderer->get_rml_interface());
         Rml::SetSystemInterface(&system_interface);
+        gauntlet::ui::use_unicode_files();
         Rml::Initialise();
         gauntlet::ui::load_fonts();
         context = Rml::CreateContext("menu", Rml::Vector2i{ 1280, 960 });

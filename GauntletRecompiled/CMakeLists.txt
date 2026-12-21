@@ -18,6 +18,12 @@ if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.24.0")
     cmake_policy(SET CMP0135 NEW)
 endif()
 
+# Assertion messages carry source paths: keep the local folder names out of the released executable.
+if (CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    get_filename_component(REPO_ROOT "${CMAKE_SOURCE_DIR}/.." ABSOLUTE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/clang:-fmacro-prefix-map=${REPO_ROOT}=.>")
+endif()
+
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
@@ -147,4 +153,5 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/../recomp/rsp/aspMain.cpp PROPER
 
 # A windowed program: no console window opens with it. main() stays the entry point; logs go to the terminal it
 # was started from, to redirected output, or to log.txt in the app folder (see setup_log in main.cpp).
-target_link_options(GauntletRecompiled PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+target_link_options(GauntletRecompiled PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup
+    /PDBALTPATH:%_PDB%)  # no local folder names in the released executable

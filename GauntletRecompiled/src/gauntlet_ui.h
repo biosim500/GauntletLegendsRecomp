@@ -9,6 +9,7 @@
 namespace gauntlet::ui {
     enum class Request { None, Start, Quit };   // Start: start the game (launcher) or resume it (in-game menu)
 
+    void use_unicode_files();   // before Rml::Initialise: RmlUi's own fopen fails in folders with accents
     void load_fonts();
     Rml::ElementDocument* create(Rml::Context* ctx, bool in_game);
     void show();                                 // in-game: reload the settings and open on the first page

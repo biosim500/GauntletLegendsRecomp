@@ -25,3 +25,6 @@ GauntletRecompiled/build-modtool.log
 mod-sdk/syms/
 mod-sdk/tools/*.exe
 mod-sdk/examples/*/build/
+
+# Release packages (package.ps1)
+dist/

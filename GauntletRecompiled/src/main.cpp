@@ -10,6 +10,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <timeapi.h>
+#include <shellapi.h>
 
 #include "SDL.h"
 #include "SDL_syswm.h"
@@ -30,6 +31,17 @@ namespace fs = std::filesystem;
 // to a file or pipe the parent redirected it to; to the terminal it was started from; else to log.txt in the app
 // folder (%LOCALAPPDATA%\GauntletRecompiled), rewritten on each run.
 static void setup_log() {
+    // Under RecompLauncher the log is always a file in its data folder (it shows the newest .log after a crash).
+    if (const fs::path data = gauntlet::recomp_launcher_data(); !data.empty()) {
+        std::error_code ec;
+        fs::create_directories(data / "logs", ec);
+        const fs::path file = data / "logs" / "gauntlet.log";
+        if (FILE* f = _wfopen(file.c_str(), L"w")) fclose(f);
+        _wfreopen(file.c_str(), L"a", stdout);
+        _wfreopen(file.c_str(), L"a", stderr);
+        setvbuf(stderr, nullptr, _IONBF, 0);
+        return;
+    }
     auto redirected = [](DWORD which) {
         HANDLE h = GetStdHandle(which);
         if (h == nullptr || h == INVALID_HANDLE_VALUE) return false;
@@ -170,7 +182,7 @@ static void message_box(const char* msg) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Gauntlet Legends: Recompiled", msg, window);
 }
 
-int main(int argc, char** argv) {
+int main(int, char**) {
     setup_log();
     setvbuf(stdout, nullptr, _IONBF, 0);
     timeBeginPeriod(1);
@@ -195,16 +207,23 @@ int main(int argc, char** argv) {
     gauntlet::register_overlays();
     gauntlet::register_mod_api();
 
-    // A ROM path on the command line is installed first (the launcher then shows it as ready).
-    if (argc > 1) {
-        std::u8string id = game_id;
-        if (recomp::select_rom(fs::path{ argv[1] }, id) != recomp::RomValidationError::Good) {
-            fprintf(stderr, "[rom] %s is not Gauntlet Legends (USA) or could not be read\n", argv[1]);
+    // A ROM path on the command line is installed first (the launcher then shows it as ready). Read as UTF-16: the
+    // path may have characters outside the ANSI code page.
+    bool rom_passed = false;
+    int argc = 0;
+    if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+        if (argc > 1) {
+            std::u8string id = game_id;
+            rom_passed = recomp::select_rom(fs::path{ argv[1] }, id) == recomp::RomValidationError::Good;
+            if (!rom_passed) fprintf(stderr, "[rom] the file given is not Gauntlet Legends (USA) or could not be read\n");
         }
+        LocalFree(argv);
     }
+    // RecompLauncher has already asked for the ROM and has the settings: go straight to the game.
+    const bool direct = rom_passed && !gauntlet::recomp_launcher_data().empty();
 
     init_sdl();
-    if (!gauntlet::run_launcher(window)) {
+    if (!gauntlet::run_launcher(window, direct)) {
         SDL_DestroyWindow(window);
         SDL_Quit();
         timeEndPeriod(1);

@@ -17,6 +17,8 @@ O repositório não contém nada do jogo. A ROM (Gauntlet Legends (USA).z64) é 
 - Mods: arquivos `.nrm` (formato do N64Recomp) na pasta de mods, ligados em Mods, no launcher. Kit para criar mods em `mod-sdk/`.
 - Menu dentro do jogo: Esc ou o botão Back/Create do controle abre Gráficos, Som e Controles por cima do jogo, que continua rodando sem receber os botões; quase todas as opções de gráficos valem na hora.
 - Fontes em alta resolução (opcional): o RT64 carrega um pacote de texturas da pasta `textures` ao lado do executável. Como ele sai da arte do jogo, não vem no repositório: rode o jogo uma vez com `GAUNTLET_DUMP_TEXTURES=<pasta>` até as legendas e os menus aparecerem e depois `tools\make_hd_textures.ps1 -Dump <pasta> -Pack build\textures`. As texturas refeitas estão em `tools/hd_textures.txt`.
+- [RecompLauncher](https://recomplauncher.com): o `recomplauncher.json` vai no zip da release. Aberto por ele, o jogo recebe a ROM, pula o launcher próprio e guarda tudo (save, configurações, mods, log) na pasta que ele indicar.
+- Release: `GauntletRecompiled\package.ps1` compila e monta o zip portátil em `dist\`.
 - Falta: DualSense (fica para um mod).
 
 ## Estrutura

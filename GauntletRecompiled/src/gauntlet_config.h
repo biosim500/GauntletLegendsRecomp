@@ -37,11 +37,14 @@ namespace gauntlet {
 
     Config& config();
     std::filesystem::path app_folder();
+    std::filesystem::path recomp_launcher_data();     // RecompLauncher's data folder; empty without it
+    std::string utf8(const std::filesystem::path& p);  // for RmlUi and logs; path::string() throws outside the ANSI code page
     void load_config();
     void save_config();
 
     std::filesystem::path pak_file();                 // gauntlet_pak.cpp
-    bool run_launcher(SDL_Window* window);     // launcher.cpp: true = start the game, false = quit
+    // launcher.cpp: true = start the game, false = quit. direct = no launcher window when the ROM is ready.
+    bool run_launcher(SDL_Window* window, bool direct);
 
     // window_state.cpp
     SDL_Window* create_main_window(const char* title);
