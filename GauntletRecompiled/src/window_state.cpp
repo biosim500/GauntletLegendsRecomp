@@ -83,6 +83,7 @@ void gauntlet::prepare_game_window(SDL_Window* window) {
 // Called often from the window's thread: saves the window's state once it has settled, or right away when closing.
 // The size and position kept are those of the normal window, to go back to from maximized or fullscreen.
 void gauntlet::track_window(SDL_Window* window, bool in_game, bool closing) {
+    std::lock_guard lock{ config_mutex() };
     static State pending = saved_state();
     static Uint32 changed_at = 0;
 

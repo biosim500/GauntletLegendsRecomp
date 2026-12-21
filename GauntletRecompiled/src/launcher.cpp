@@ -319,12 +319,20 @@ namespace {
         return (n > 0 && n < MAX_PATH) ? fs::path(exe).parent_path() : fs::path(".");
     }
 
+    Rml::DataModelHandle handle;
+
+    // In the game the window's own fullscreen state is what gets saved (window_state.cpp). The menu only asks for a
+    // change and otherwise shows that state: with both writing the setting, each kept undoing the other.
+    int fullscreen_wanted = -1;         // -1 nothing, 0/1: taken by take_fullscreen()
+    bool fullscreen_shown = false;
+    Uint32 fullscreen_changed = 0;
+
     void load_model() {
         const gauntlet::Config& c = gauntlet::config();
         m.lang = c.language.empty() ? system_language() : c.language;
         m.skip_launcher = c.skip_launcher;
         m.resolution = c.resolution; m.aspect = c.aspect; m.msaa = c.msaa; m.refresh = c.refresh;
-        m.upscale_2d = c.upscale_2d; m.three_point = c.three_point; m.fullscreen = c.fullscreen;
+        m.upscale_2d = c.upscale_2d; m.three_point = c.three_point; m.fullscreen = fullscreen_shown = c.fullscreen;
         m.graphics_api = c.graphics_api; m.volume = c.volume;
         std::u8string id = game_id;
         m.rom_ok = recomp::is_rom_valid(id);
@@ -334,12 +342,27 @@ namespace {
     }
 
     // Copies the model back into the config and saves it when anything changed.
+    void sync_fullscreen(const gauntlet::Config& c) {
+        if (m.fullscreen != fullscreen_shown) {
+            fullscreen_shown = m.fullscreen;
+            fullscreen_wanted = m.fullscreen ? 1 : 0;
+            fullscreen_changed = SDL_GetTicks();
+        }
+        else if (m.fullscreen != c.fullscreen && SDL_GetTicks() - fullscreen_changed > 2000) {
+            m.fullscreen = fullscreen_shown = c.fullscreen;
+            handle.DirtyVariable("fullscreen");
+        }
+    }
+
     void store_model() {
+        std::lock_guard lock{ gauntlet::config_mutex() };
         gauntlet::Config c = gauntlet::config();
+        if (m.in_game) sync_fullscreen(c);
         c.language = m.lang;
         c.skip_launcher = m.skip_launcher;
         c.resolution = m.resolution; c.aspect = m.aspect; c.msaa = m.msaa; c.refresh = m.refresh;
-        c.upscale_2d = m.upscale_2d; c.three_point = m.three_point; c.fullscreen = m.fullscreen;
+        c.upscale_2d = m.upscale_2d; c.three_point = m.three_point;
+        if (!m.in_game) c.fullscreen = m.fullscreen;
         c.graphics_api = m.graphics_api; c.volume = m.volume;
         const gauntlet::Config& old = gauntlet::config();
         bool changed = c.language != old.language || c.skip_launcher != old.skip_launcher || c.resolution != old.resolution ||
@@ -441,7 +464,6 @@ namespace {
     // The page being shown, shared by the launcher and the in-game menu (one at a time).
     Rml::Context* ctx = nullptr;
     Rml::ElementDocument* doc = nullptr;
-    Rml::DataModelHandle handle;
     Rml::String shown_section, shown_lang;
     int stick_dir_x = 0, stick_dir_y = 0;
 
@@ -662,6 +684,8 @@ void gauntlet::ui::update() {
     store_model();
 }
 
+int gauntlet::ui::take_fullscreen() { return std::exchange(fullscreen_wanted, -1); }
+
 gauntlet::ui::Request gauntlet::ui::take_request() {
     Request r = request;
     request = Request::None;
@@ -756,7 +780,6 @@ bool gauntlet::run_launcher(SDL_Window* window, bool direct) {
         if (Rml::Element* start = doc->GetElementById("start")) start->Focus(false);
     }
 
-    std::unordered_map<SDL_JoystickID, SDL_GameController*> pads;
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -768,11 +791,6 @@ bool gauntlet::run_launcher(SDL_Window* window, bool direct) {
                     if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                         SDL_GetRendererOutputSize(renderer, &w, &h);
                         ui::resize(w, h);
-                    }
-                    break;
-                case SDL_CONTROLLERDEVICEADDED:
-                    if (SDL_GameController* c = SDL_GameControllerOpen(ev.cdevice.which)) {
-                        pads[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))] = c;
                     }
                     break;
                 default:
@@ -794,7 +812,6 @@ bool gauntlet::run_launcher(SDL_Window* window, bool direct) {
     }
     store_model();
 
-    for (auto& [id, c] : pads) SDL_GameControllerClose(c);
     Rml::Shutdown();
     ctx = nullptr;
     doc = nullptr;

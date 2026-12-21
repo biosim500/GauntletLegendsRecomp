@@ -18,7 +18,12 @@ if (-not $version) { throw "project_version not found in launcher.cpp" }
 $name = "GauntletLegendsRecomp-$version-windows-x64"
 $dist = Join-Path $repo "dist"
 $stage = Join-Path $dist $name
-if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+# Someone may have played from this folder: their saves are put back once the zip is made.
+$saves = @{}
+if (Test-Path $stage) {
+    Get-ChildItem $stage -Filter *.mpk | ForEach-Object { $saves[$_.Name] = [IO.File]::ReadAllBytes($_.FullName) }
+    Remove-Item -Recurse -Force $stage
+}
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 foreach ($f in "GauntletRecompiled.exe", "SDL2.dll", "dxcompiler.dll", "dxil.dll") { Copy-Item (Join-Path $build $f) $stage }
@@ -72,3 +77,4 @@ $zip = "$stage.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
 "{0}  {1:N1} MB  SHA-256 {2}" -f $zip, ((Get-Item $zip).Length / 1MB), (Get-FileHash $zip).Hash
+foreach ($n in $saves.Keys) { [IO.File]::WriteAllBytes((Join-Path $stage $n), $saves[$n]) }

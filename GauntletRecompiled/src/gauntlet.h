@@ -12,6 +12,10 @@ namespace gauntlet {
     void register_overlays();
     void register_mod_api();   // gauntlet_mod_api.cpp: functions mods can import
     void install_crash_handler();
+    // A watched thread that stops calling still_alive for 5 seconds has its stack written to the log.
+    int watch_this_thread(const char* name);
+    void still_alive(int id);
+    void stop_watching(int id);
 
     // rdram aliasing for the N64 TLB (gauntlet_memory.cpp)
     uint8_t* rdram_base();
@@ -19,6 +23,8 @@ namespace gauntlet {
     void unmap_alias(uint32_t vaddr, uint32_t size);
 
     // Input (gauntlet_input.cpp)
+    void start_controllers();   // after SDL_Init
+    bool stop_controllers();    // false: a device is not answering, so SDL_Quit would hang
     void poll_input();
     bool get_input(int controller_num, uint16_t* buttons, float* x, float* y);
     void set_rumble(int controller_num, bool rumble);

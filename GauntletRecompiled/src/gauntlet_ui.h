@@ -17,6 +17,7 @@ namespace gauntlet::ui {
     void process_event(const SDL_Event& ev);
     void update();                               // before rendering: animations, focus, saving changed settings
     Request take_request();
+    int take_fullscreen();                       // in-game: -1 no change asked, 0 windowed, 1 fullscreen
     bool capturing();                            // a control is waiting for a key or button to remap
     void log_rml_message(Rml::Log::Type type, const Rml::String& message);
 }

@@ -1,4 +1,5 @@
 // Button mapping table, defaults and display names (see gauntlet_bindings.h).
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 
@@ -38,7 +39,7 @@ namespace {
         { "right", 0,         1, 0, "",                            "79", "Analógico direita",   "Stick right" },
     };
 
-    uint32_t counter = 1;
+    std::atomic<uint32_t> counter = 1;
 
     std::string config_key(const std::string& id, bool pad) { return (pad ? "pad_" : "key_") + id; }
 
@@ -85,6 +86,7 @@ namespace {
 const std::vector<Action>& gauntlet::bindings::actions() { return table; }
 
 std::string gauntlet::bindings::get(const std::string& id, bool pad) {
+    std::lock_guard lock{ gauntlet::config_mutex() };
     const auto& stored = gauntlet::config().bindings;
     auto it = stored.find(config_key(id, pad));
     if (it != stored.end()) return it->second;
@@ -93,11 +95,13 @@ std::string gauntlet::bindings::get(const std::string& id, bool pad) {
 }
 
 void gauntlet::bindings::set(const std::string& id, bool pad, const std::string& tokens) {
+    std::lock_guard lock{ gauntlet::config_mutex() };
     gauntlet::config().bindings[config_key(id, pad)] = tokens;
     counter++;
 }
 
 void gauntlet::bindings::reset_all() {
+    std::lock_guard lock{ gauntlet::config_mutex() };
     gauntlet::config().bindings.clear();
     counter++;
 }
