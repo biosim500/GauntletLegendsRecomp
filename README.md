@@ -1,5 +1,7 @@
 # Gauntlet Legends Recompiled
 
+[![Buy me a brazilian coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20brazilian%20coffee&emoji=&slug=biosim&button_colour=FFDD00&font_colour=000000&font_family=Lato&outline_colour=000000&coffee_colour=ffffff)](https://www.buymeacoffee.com/biosim)
+
 Port nativo para PC de *Gauntlet Legends* (N64, USA), feito por recompilação estática com
 [N64Recomp](https://github.com/N64Recomp/N64Recomp) em cima da decompilação
 [Drahsid/gauntlet-legends](https://github.com/Drahsid/gauntlet-legends).
