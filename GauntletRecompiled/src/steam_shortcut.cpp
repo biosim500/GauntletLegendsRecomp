@@ -105,7 +105,7 @@ namespace {
         std::vector<fs::path> dirs;
         std::error_code ec;
         for (const auto& e : fs::directory_iterator(root / "userdata", ec)) {
-            const std::string name = e.path().filename().string();
+            const std::string name = to_utf8(e.path().filename());
             if (!e.is_directory(ec) || name.empty() || name == "0" || name.find_first_not_of("0123456789") != std::string::npos) continue;
             dirs.push_back(e.path() / "config");
         }
@@ -374,7 +374,7 @@ namespace gauntlet::steam {
             std::vector<BNode> vdf;
             const fs::path file = cfg / "shortcuts.vdf";
             if (!load_shortcuts(file, vdf)) {
-                fprintf(stderr, "[steam] could not read %s\n", file.string().c_str());
+                fprintf(stderr, "[steam] could not read %s\n", to_utf8(file).c_str());
                 ok = false;
                 continue;
             }
@@ -404,13 +404,13 @@ namespace gauntlet::steam {
             std::string out;
             write_bmap(out, vdf);
             if (!write_file(file, out)) {
-                fprintf(stderr, "[steam] could not write %s\n", file.string().c_str());
+                fprintf(stderr, "[steam] could not write %s\n", to_utf8(file).c_str());
                 ok = false;
                 continue;
             }
             copy_art(art_dir, cfg / "grid", appid);
             disable_steam_input(cfg / "localconfig.vdf", appid);
-            fprintf(stderr, "[steam] added to %s (appid %u)\n", cfg.string().c_str(), appid);
+            fprintf(stderr, "[steam] added to %s (appid %u)\n", to_utf8(cfg).c_str(), appid);
         }
         return ok ? AddResult::Ok : AddResult::WriteFailed;
     }

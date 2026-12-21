@@ -1,0 +1,106 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Gauntlet Legends: Recompiled",
+  "repo": "biosim500/GauntletLegendsRecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Gauntlet Legends (USA) Nintendo 64 ROM (.z64, .n64 or .v64).",
+      "help": "Only the USA version works.",
+      "formats": [{ "type": "file", "extensions": ["z64", "n64", "v64"] }],
+      "check": { "ids": ["NGXE"] }
+    }
+  ],
+  "start": {
+    "program": ["GauntletRecompiled.exe"],
+    "args": ["{input:game}"]
+  },
+  "saves": ["{data}/gauntlet_legends.mpk"],
+  "folders": {
+    "logs": [{ "path": "{data}/logs" }],
+    "mods": [{ "path": "{data}/mods" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
+  ],
+  "system": {
+    "windows": { "version": "10" }
+  },
+  "config": [
+    { "id": "main", "format": "ini", "file": [{ "path": "{data}/config.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "resolution", "label": "Resolution", "group": "Graphics",
+      "help": "What the game draws at. Original is the Nintendo 64's own.",
+      "choices": [
+        { "label": "Fit the window", "set": { "resolution": "0" } },
+        { "label": "Original", "set": { "resolution": "1" } },
+        { "label": "2x", "set": { "resolution": "2" } },
+        { "label": "3x", "set": { "resolution": "3" } },
+        { "label": "4x", "set": { "resolution": "4" } }
+      ],
+      "defaults": { "resolution": "0" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Graphics",
+      "help": "Expand shows more of the levels on a wide screen. The title and menus stay 4:3.",
+      "choices": [
+        { "label": "Original (4:3)", "set": { "aspect": "0" } },
+        { "label": "Expand", "set": { "aspect": "1" } }
+      ],
+      "defaults": { "aspect": "0" }
+    },
+    {
+      "id": "fullscreen", "label": "Fullscreen", "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "refresh", "label": "Frame Rate", "group": "Graphics",
+      "help": "Your screen's rate adds in-between frames, so motion is smoother.",
+      "choices": [
+        { "label": "Original", "set": { "refresh": "0" } },
+        { "label": "Your screen's rate", "set": { "refresh": "1" } }
+      ],
+      "defaults": { "refresh": "0" }
+    },
+    {
+      "id": "msaa", "label": "Anti-aliasing", "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "0" } },
+        { "label": "2x", "set": { "msaa": "1" } },
+        { "label": "4x", "set": { "msaa": "2" } },
+        { "label": "8x", "set": { "msaa": "3" } }
+      ],
+      "defaults": { "msaa": "0" }
+    },
+    {
+      "id": "three_point", "label": "Three-Point Filter", "group": "Graphics", "advanced": true,
+      "help": "The Nintendo 64's own texture filter.",
+      "choices": [
+        { "label": "On", "set": { "three_point": "1" } },
+        { "label": "Off", "set": { "three_point": "0" } }
+      ],
+      "defaults": { "three_point": "1" }
+    },
+    {
+      "id": "graphics_api", "label": "Graphics API", "group": "Graphics", "advanced": true,
+      "choices": [
+        { "label": "Automatic", "set": { "graphics_api": "0" } },
+        { "label": "Direct3D 12", "set": { "graphics_api": "1" } },
+        { "label": "Vulkan", "set": { "graphics_api": "2" } }
+      ],
+      "defaults": { "graphics_api": "0" }
+    },
+    {
+      "id": "volume", "label": "Volume", "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "volume": "100" }
+    }
+  ]
+}

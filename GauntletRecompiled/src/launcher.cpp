@@ -328,7 +328,7 @@ namespace {
         m.graphics_api = c.graphics_api; m.volume = c.volume;
         std::u8string id = game_id;
         m.rom_ok = recomp::is_rom_valid(id);
-        m.pak_path = gauntlet::pak_file().string();
+        m.pak_path = gauntlet::utf8(gauntlet::pak_file());
         m.pak_exists = fs::exists(gauntlet::pak_file());
         m.steam = (int)gauntlet::steam::status();
     }
@@ -559,9 +559,9 @@ Rml::ElementDocument* gauntlet::ui::create(Rml::Context* context, bool in_game) 
     handle = ctor.GetModelHandle();
     refresh_binds(handle);   // fill the table before the page reads it
 
-    doc = ctx->LoadDocument((assets / "launcher.rml").string());
+    doc = ctx->LoadDocument(gauntlet::utf8(assets / "launcher.rml"));
     if (!doc) {
-        fprintf(stderr, "[launcher] could not load %s\n", (assets / "launcher.rml").string().c_str());
+        fprintf(stderr, "[launcher] could not load %s\n", gauntlet::utf8(assets / "launcher.rml").c_str());
         return nullptr;
     }
     doc->SetClass("ingame", in_game);
@@ -676,11 +676,31 @@ void gauntlet::ui::log_rml_message(Rml::Log::Type type, const Rml::String& messa
     if (type <= Rml::Log::LT_WARNING) fprintf(stderr, "[%s] %s\n", m.in_game ? "menu" : "launcher", message.c_str());
 }
 
+namespace {
+    // Opens files by their UTF-8 path, so the program works in a folder with any name.
+    class UnicodeFileInterface : public Rml::FileInterface {
+    public:
+        Rml::FileHandle Open(const Rml::String& path) override {
+            const fs::path p{ std::u8string{ path.begin(), path.end() } };
+            return (Rml::FileHandle)_wfopen(p.c_str(), L"rb");
+        }
+        void Close(Rml::FileHandle f) override { fclose((FILE*)f); }
+        size_t Read(void* buffer, size_t size, Rml::FileHandle f) override { return fread(buffer, 1, size, (FILE*)f); }
+        bool Seek(Rml::FileHandle f, long offset, int origin) override { return fseek((FILE*)f, offset, origin) == 0; }
+        size_t Tell(Rml::FileHandle f) override { return (size_t)ftell((FILE*)f); }
+    };
+}
+
+void gauntlet::ui::use_unicode_files() {
+    static UnicodeFileInterface files;
+    Rml::SetFileInterface(&files);
+}
+
 void gauntlet::ui::load_fonts() {
     const fs::path assets = exe_dir() / "assets";
-    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Regular.ttf").string());
-    Rml::LoadFontFace((assets / "fonts" / "LatoLatin-Bold.ttf").string());
-    Rml::LoadFontFace((assets / "fonts" / "Cinzel.ttf").string());   // titles; a variable font, all its weights are loaded
+    Rml::LoadFontFace(gauntlet::utf8(assets / "fonts" / "LatoLatin-Regular.ttf"));
+    Rml::LoadFontFace(gauntlet::utf8(assets / "fonts" / "LatoLatin-Bold.ttf"));
+    Rml::LoadFontFace(gauntlet::utf8(assets / "fonts" / "Cinzel.ttf"));   // titles; a variable font, all its weights are loaded
 }
 
 namespace {
@@ -694,14 +714,14 @@ namespace {
     };
 }
 
-bool gauntlet::run_launcher(SDL_Window* window) {
+bool gauntlet::run_launcher(SDL_Window* window, bool direct) {
     launcher_window = window;
     recomp::check_all_stored_roms();
     install_rom_next_to_exe();
     load_model();
 
     // Hold Shift while starting to bring the launcher back when it is set to be skipped.
-    if (m.skip_launcher && m.rom_ok && !(SDL_GetModState() & KMOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+    if ((direct || m.skip_launcher) && m.rom_ok && !(SDL_GetModState() & KMOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
         return true;
     }
 
@@ -718,6 +738,7 @@ bool gauntlet::run_launcher(SDL_Window* window) {
     system_interface.SetWindow(window);
     Rml::SetRenderInterface(&render_interface);
     Rml::SetSystemInterface(&system_interface);
+    ui::use_unicode_files();
     Rml::Initialise();
     ui::load_fonts();
 

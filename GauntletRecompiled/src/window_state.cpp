@@ -30,6 +30,12 @@ namespace {
         bool operator==(const State&) const = default;
     };
 
+    // RecompLauncher's Big Picture mode starts fullscreen, without changing the player's own setting.
+    bool big_picture() {
+        const char* mode = SDL_getenv("RECOMPLAUNCHER_MODE");
+        return mode && SDL_strcmp(mode, "bigpicture") == 0;
+    }
+
     State saved_state() {
         const gauntlet::Config& c = gauntlet::config();
         return { c.window_x, c.window_y, c.window_w, c.window_h, c.window_maximized, c.fullscreen };
@@ -71,7 +77,7 @@ void gauntlet::prepare_game_window(SDL_Window* window) {
             center(window);
         }
     }
-    SDL_SetWindowFullscreen(window, c.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_SetWindowFullscreen(window, c.fullscreen || big_picture() ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 // Called often from the window's thread: saves the window's state once it has settled, or right away when closing.
@@ -83,7 +89,7 @@ void gauntlet::track_window(SDL_Window* window, bool in_game, bool closing) {
     State now = saved_state();
     const Uint32 flags = SDL_GetWindowFlags(window);
     const bool fullscreen = (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
-    if (in_game) now.fullscreen = fullscreen;   // the launcher is always windowed; there it is just a setting
+    if (in_game && !big_picture()) now.fullscreen = fullscreen;   // the launcher is always windowed; there it is just a setting
     if (!fullscreen && !(flags & SDL_WINDOW_MINIMIZED)) {
         now.maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
         if (!now.maximized) {
