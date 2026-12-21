@@ -77,7 +77,10 @@ static void init_sdl() {
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
     // The controller only counts while this window has the focus: it may be in use in another program.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
+    // The controllers have a thread of their own (gauntlet_input.cpp): events must not touch them here.
+    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "Failed to initialize SDL2: %s\n", SDL_GetError());
         std::exit(EXIT_FAILURE);
     }
@@ -86,6 +89,7 @@ static void init_sdl() {
         fprintf(stderr, "Failed to create window: %s\n", SDL_GetError());
         std::exit(EXIT_FAILURE);
     }
+    gauntlet::start_controllers();
 }
 
 static void set_fullscreen(bool on) {
@@ -105,6 +109,8 @@ static ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callba
 }
 
 static void update_gfx(void*) {
+    static const int watch = gauntlet::watch_this_thread("window");
+    gauntlet::still_alive(watch);
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
@@ -224,8 +230,9 @@ int main(int, char**) {
 
     init_sdl();
     if (!gauntlet::run_launcher(window, direct)) {
+        const bool released = gauntlet::stop_controllers();
         SDL_DestroyWindow(window);
-        SDL_Quit();
+        if (released) SDL_Quit();
         timeEndPeriod(1);
         return EXIT_SUCCESS;
     }
@@ -248,6 +255,7 @@ int main(int, char**) {
     recomp::start({ 0, 1, 0 }, {}, rsp_callbacks, renderer_callbacks, audio_callbacks, input_callbacks,
         gfx_callbacks, events_callbacks, error_callbacks, threads_callbacks);
 
+    gauntlet::stop_controllers();
     timeEndPeriod(1);
     return EXIT_SUCCESS;
 }

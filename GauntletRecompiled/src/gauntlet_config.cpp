@@ -29,6 +29,11 @@ namespace {
 
 gauntlet::Config& gauntlet::config() { return current; }
 
+std::recursive_mutex& gauntlet::config_mutex() {
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+
 // RecompLauncher (recomplauncher.json) gives the game one folder for everything it writes, and passes it here.
 fs::path gauntlet::recomp_launcher_data() {
     wchar_t buf[32768];
@@ -84,6 +89,7 @@ void gauntlet::load_config() {
 }
 
 void gauntlet::save_config() {
+    std::lock_guard lock{ config_mutex() };
     const Config& c = current;
     fs::path tmp = config_file();
     tmp += ".tmp";

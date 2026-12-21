@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <string>
 
 struct SDL_Window;
@@ -36,6 +37,7 @@ namespace gauntlet {
     };
 
     Config& config();
+    std::recursive_mutex& config_mutex();      // in the game, the window, the menu and the input use the settings from their own threads
     std::filesystem::path app_folder();
     std::filesystem::path recomp_launcher_data();     // RecompLauncher's data folder; empty without it
     std::string utf8(const std::filesystem::path& p);  // for RmlUi and logs; path::string() throws outside the ANSI code page

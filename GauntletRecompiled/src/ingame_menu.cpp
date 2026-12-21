@@ -63,12 +63,13 @@ namespace {
 
     // A changed graphics setting goes to the renderer (most apply at once) or to the window (fullscreen).
     void apply_settings() {
+        std::lock_guard lock{ gauntlet::config_mutex() };
         const gauntlet::Config& c = gauntlet::config();
         if (c.resolution != applied.resolution || c.aspect != applied.aspect || c.msaa != applied.msaa ||
             c.refresh != applied.refresh || c.upscale_2d != applied.upscale_2d || c.three_point != applied.three_point) {
             ultramodern::trigger_config_action();   // gauntlet_render.cpp: update_config
         }
-        if (c.fullscreen != applied.fullscreen) fullscreen_asked = c.fullscreen ? 1 : 0;
+        if (const int fs = gauntlet::ui::take_fullscreen(); fs >= 0) fullscreen_asked = fs;
         applied = c;
     }
 

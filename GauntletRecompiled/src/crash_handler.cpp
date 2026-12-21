@@ -6,7 +6,11 @@
 #include "gauntlet.h"
 
 #pragma comment(lib, "dbghelp.lib")
+#include <array>
+#include <atomic>
 #include <csignal>
+#include <mutex>
+#include <thread>
 #include <exception>
 
 static void print_symbol(const char* label, DWORD64 addr) {
@@ -23,7 +27,13 @@ static void print_symbol(const char* label, DWORD64 addr) {
             fprintf(stderr, "  %s %s+0x%llX\n", label, sym->Name, (unsigned long long)disp);
         }
     } else {
-        fprintf(stderr, "  %s 0x%llX\n", label, (unsigned long long)addr);
+        // Released builds come without the PDB: module and offset are enough to find the function later.
+        HMODULE module = nullptr;
+        wchar_t path[MAX_PATH] = L"?";
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(addr), &module)) GetModuleFileNameW(module, path, MAX_PATH);
+        const wchar_t* name = wcsrchr(path, L'\\');
+        fprintf(stderr, "  %s %ls+0x%llX\n", label, name ? name + 1 : path, (unsigned long long)(addr - (DWORD64)module));
     }
 }
 
@@ -79,6 +89,77 @@ static void on_terminate() {
     print_backtrace(what);
     std::abort();
 }
+
+// ---- Threads that stop answering ----
+namespace {
+    struct Watched {
+        std::atomic<const char*> name{ nullptr };
+        std::atomic<ULONGLONG> last{ 0 };
+        HANDLE thread = nullptr;
+        bool reported = false;
+    };
+    std::array<Watched, 4> watched;
+
+    // The thread is stopped only while its stack is read, with nothing here that could wait for a lock it holds.
+    void report_stuck(Watched& w) {
+        DWORD64 frames[32];
+        int n = 0;
+        if (SuspendThread(w.thread) == (DWORD)-1) return;
+        CONTEXT ctx{};
+        ctx.ContextFlags = CONTEXT_FULL;
+        if (GetThreadContext(w.thread, &ctx)) {
+            while (n < 32 && ctx.Rip) {
+                frames[n++] = ctx.Rip;
+                DWORD64 base = 0;
+                if (PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, nullptr)) {
+                    void* handler_data = nullptr;
+                    DWORD64 frame = 0;
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler_data, &frame, nullptr);
+                }
+                else {   // a leaf function: only the return address is on the stack
+                    ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
+                    ctx.Rsp += 8;
+                }
+            }
+        }
+        ResumeThread(w.thread);
+        fprintf(stderr, "\n[hang] the %s thread has not answered for 5 seconds\n", w.name.load());
+        for (int i = 0; i < n; i++) print_symbol(i == 0 ? "at  " : "from", frames[i]);
+        fflush(stderr);
+    }
+
+    void watch_loop() {
+        for (;;) {
+            Sleep(1000);
+            for (Watched& w : watched) {
+                const char* name = w.name;
+                if (!name) continue;
+                const bool stuck = GetTickCount64() - w.last > 5000;
+                if (stuck && !w.reported) report_stuck(w);
+                else if (!stuck && w.reported) fprintf(stderr, "[hang] the %s thread is answering again\n", name);
+                w.reported = stuck;
+            }
+        }
+    }
+}
+
+int gauntlet::watch_this_thread(const char* name) {
+    static std::atomic<int> count{ 0 };
+    static std::once_flag started;
+    const int id = count++;
+    if (id >= (int)watched.size()) return -1;
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watched[id].thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    wchar_t wide[32]{};
+    for (int i = 0; name[i] && i < 31; i++) wide[i] = (wchar_t)name[i];
+    SetThreadDescription(GetCurrentThread(), wide);
+    watched[id].last = GetTickCount64();
+    watched[id].name = name;
+    std::call_once(started, [] { std::thread{ watch_loop }.detach(); });
+    return id;
+}
+
+void gauntlet::still_alive(int id) { if (id >= 0) watched[id].last = GetTickCount64(); }
+void gauntlet::stop_watching(int id) { if (id >= 0) watched[id].name = nullptr; }
 
 void gauntlet::install_crash_handler() {
     signal(SIGABRT, on_abort);

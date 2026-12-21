@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <mutex>
 #include <array>
+#include <atomic>
+#include <cstdio>
 #include <cmath>
 #include <cstdlib>
+#include <thread>
 #include <vector>
 #include "SDL.h"
 #include "gauntlet.h"
@@ -14,7 +17,6 @@
 namespace {
     struct PadState { uint16_t buttons = 0; float x = 0, y = 0; bool connected = false; };
     std::array<PadState, 4> pads{};
-    std::array<SDL_GameController*, 4> controllers{};
     std::mutex input_mutex;
     bool hold_until_release = false;   // while and after the in-game menu: the game gets no input
 
@@ -65,17 +67,78 @@ namespace {
         compiled_version = b::version();
     }
 
+    // The game controllers belong to one thread of their own, the only one that calls SDL's joystick functions.
+    // Whenever any USB device is plugged in, SDL asks every input device for its details while holding its joystick
+    // lock, and some keyboards take very long to answer or never do. On the window's thread that froze the game.
+    struct RawPad {
+        bool connected = false;
+        std::array<bool, SDL_CONTROLLER_BUTTON_MAX> buttons{};
+        std::array<float, SDL_CONTROLLER_AXIS_MAX> axes{};
+    };
+    std::array<RawPad, 4> raw_pads{};               // what the thread read last
+    Uint32 raw_time = 0;
+    std::mutex raw_mutex;                           // never held while calling SDL
+    std::array<std::atomic<int>, 4> rumble_asked{ -1, -1, -1, -1 };   // -1 nothing, 0 stop, 1 rumble
+    std::atomic<bool> pads_stop = false, pads_done = true;
+
     float axis(SDL_GameController* c, SDL_GameControllerAxis a) {
         float v = SDL_GameControllerGetAxis(c, a) / 32767.0f;
         return std::fabs(v) < 0.15f ? 0.0f : std::clamp(v, -1.0f, 1.0f);
     }
 
-    void refresh_controllers() {
-        for (int i = 0, slot = 0; i < SDL_NumJoysticks() && slot < 4; i++) {
-            if (!SDL_IsGameController(i)) continue;
-            if (!controllers[slot]) controllers[slot] = SDL_GameControllerOpen(i);
-            slot++;
+    // A controller keeps its player slot until it is unplugged; a new one takes the first free slot.
+    void refresh_controllers(std::array<SDL_GameController*, 4>& open) {
+        for (SDL_GameController*& c : open) {
+            if (c && !SDL_GameControllerGetAttached(c)) { printf("[input] controller %d disconnected\n", (int)(&c - open.data()) + 1); SDL_GameControllerClose(c); c = nullptr; }
         }
+        for (int i = 0; i < SDL_NumJoysticks(); i++) {
+            if (!SDL_IsGameController(i)) continue;
+            const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+            const auto is_open = [id](SDL_GameController* c) {
+                return c && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c)) == id;
+            };
+            if (std::any_of(open.begin(), open.end(), is_open)) continue;
+            const auto free_slot = std::find(open.begin(), open.end(), nullptr);
+            if (free_slot == open.end()) break;
+            *free_slot = SDL_GameControllerOpen(i);
+            if (*free_slot) printf("[input] controller %d: %s\n", (int)(free_slot - open.begin()) + 1, SDL_GameControllerName(*free_slot));
+        }
+    }
+
+    void pads_thread() {
+        // Started here, not in main(): SDL looks for new devices from the thread that started the joysticks.
+        if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+            fprintf(stderr, "[input] no game controllers: %s\n", SDL_GetError());
+            pads_done = true;
+            return;
+        }
+        const int watch = gauntlet::watch_this_thread("controllers");
+        std::array<SDL_GameController*, 4> open{};
+        while (!pads_stop) {
+            gauntlet::still_alive(watch);
+            SDL_GameControllerUpdate();
+            refresh_controllers(open);
+            std::array<RawPad, 4> now{};
+            for (int p = 0; p < 4; p++) {
+                if (!open[p]) continue;
+                now[p].connected = true;
+                for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+                    now[p].buttons[b] = SDL_GameControllerGetButton(open[p], (SDL_GameControllerButton)b) != 0;
+                for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++) now[p].axes[a] = axis(open[p], (SDL_GameControllerAxis)a);
+                const int rumble = rumble_asked[p].exchange(-1);
+                if (rumble >= 0) SDL_GameControllerRumble(open[p], rumble ? 0xC000 : 0, rumble ? 0xC000 : 0, 200);
+            }
+            {
+                std::lock_guard lock{ raw_mutex };
+                raw_pads = now;
+                raw_time = SDL_GetTicks();
+            }
+            SDL_Delay(2);
+        }
+        for (SDL_GameController* c : open) if (c) SDL_GameControllerClose(c);
+        SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
+        gauntlet::stop_watching(watch);
+        pads_done = true;
     }
 
     void apply(PadState& s, const CompiledAction& a, bool& pushed_x, bool& pushed_y) {
@@ -85,23 +148,41 @@ namespace {
     }
 }
 
+void gauntlet::start_controllers() {
+    pads_stop = false;
+    pads_done = false;
+    std::thread{ pads_thread }.detach();   // may be stuck inside a driver when the program ends
+}
+
+bool gauntlet::stop_controllers() {
+    pads_stop = true;
+    for (int i = 0; i < 100 && !pads_done; i++) SDL_Delay(10);
+    return pads_done;
+}
+
 void gauntlet::poll_input() {
     std::lock_guard lock{ input_mutex };
     if (compiled_version != bindings::version()) compile_bindings();
-    refresh_controllers();
+    std::array<RawPad, 4> raw;
+    {
+        std::lock_guard raw_lock{ raw_mutex };
+        raw = raw_pads;
+        // The controllers' thread is stuck on a device: let go of everything instead of holding the last buttons.
+        if (SDL_GetTicks() - raw_time > 500) for (RawPad& r : raw) { r.buttons.fill(false); r.axes.fill(0.0f); }
+    }
     for (int p = 0; p < 4; p++) {
         PadState s{};
         bool pushed_x = false, pushed_y = false;
-        SDL_GameController* c = controllers[p];
-        if (c && SDL_GameControllerGetAttached(c)) {
+        const RawPad& c = raw[p];
+        if (c.connected) {
             s.connected = true;
             // The left stick always moves; mapped inputs for the stick directions push it fully.
-            s.x = axis(c, SDL_CONTROLLER_AXIS_LEFTX);
-            s.y = -axis(c, SDL_CONTROLLER_AXIS_LEFTY);
+            s.x = c.axes[SDL_CONTROLLER_AXIS_LEFTX];
+            s.y = -c.axes[SDL_CONTROLLER_AXIS_LEFTY];
             for (const CompiledAction& a : compiled) {
                 bool on = false;
-                for (SDL_GameControllerButton btn : a.buttons) on |= SDL_GameControllerGetButton(c, btn) != 0;
-                for (auto [ax, sign] : a.axes) on |= axis(c, ax) * sign > 0.5f;
+                for (SDL_GameControllerButton btn : a.buttons) on |= c.buttons[btn];
+                for (auto [ax, sign] : a.axes) on |= c.axes[ax] * sign > 0.5f;
                 if (on) apply(s, a, pushed_x, pushed_y);
             }
         }
@@ -137,8 +218,8 @@ bool gauntlet::get_input(int controller_num, uint16_t* buttons, float* x, float*
 }
 
 void gauntlet::set_rumble(int controller_num, bool rumble) {
-    if (controller_num < 0 || controller_num >= 4 || !controllers[controller_num]) return;
-    SDL_GameControllerRumble(controllers[controller_num], rumble ? 0xC000 : 0, rumble ? 0xC000 : 0, 200);
+    if (controller_num < 0 || controller_num >= 4) return;
+    rumble_asked[controller_num] = rumble ? 1 : 0;   // sent by the controllers' thread
 }
 
 ultramodern::input::connected_device_info_t gauntlet::get_connected_device_info(int controller_num) {
