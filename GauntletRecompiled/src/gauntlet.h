@@ -9,6 +9,15 @@
 #include "ultramodern/renderer_context.hpp"
 
 namespace gauntlet {
+    inline constexpr const char* program_version = "0.1.1";   // package.ps1 reads it from here
+
+    // Recomp Achievements (achievements.cpp)
+    namespace achievements {
+        void on_vi();
+        void on_save_access(bool write);   // the game read or wrote the contents of a save
+        void stop();
+    }
+
     void register_overlays();
     void register_mod_api();   // gauntlet_mod_api.cpp: functions mods can import
     void install_crash_handler();

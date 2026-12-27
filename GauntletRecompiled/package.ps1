@@ -13,8 +13,8 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
 }
 
-$version = [regex]::Match((Get-Content (Join-Path $root "src\launcher.cpp") -Raw), 'project_version = "([^"]+)"').Groups[1].Value
-if (-not $version) { throw "project_version not found in launcher.cpp" }
+$version = [regex]::Match((Get-Content (Join-Path $root "src\gauntlet.h") -Raw), 'program_version = "([^"]+)"').Groups[1].Value
+if (-not $version) { throw "version not found in gauntlet.h" }
 $name = "GauntletLegendsRecomp-$version-windows-x64"
 $dist = Join-Path $repo "dist"
 $stage = Join-Path $dist $name
@@ -67,6 +67,9 @@ $third = [ordered]@{
     "FreeType" = "freetype-windows-binaries\LICENSE.TXT"
 }
 foreach ($k in $third.Keys) { Copy-Item (Join-Path $ext $third[$k]) (Join-Path $licenses "$k.txt") }
+foreach ($p in @("RecompAchievements", "LICENSE"), @("rcheevos", "sdk\third_party\rcheevos\LICENSE"), @("cJSON", "sdk\third_party\cjson\LICENSE")) {
+    Copy-Item (Join-Path $root "third_party\RecompAchievements\$($p[1])") (Join-Path $licenses "$($p[0]).txt")
+}
 Copy-Item (Join-Path $build "_deps\sdl2-src\COPYING.txt") (Join-Path $licenses "SDL2.txt")
 
 # Last check: nothing that comes from the game.

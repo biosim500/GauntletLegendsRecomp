@@ -35,7 +35,7 @@ function Draw-Icon($g, [int]$size) {
     $plate = RoundRect 8 8 240 240 44
     $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.PointF 0, 8), (New-Object System.Drawing.PointF 0, 248), $dark2, $dark
     $g.FillPath($bg, $plate)
-    $g.DrawPath((New-Object System.Drawing.Pen ((GoldBrush 8 248), [float]10)), $plate)
+    $g.DrawPath((New-Object System.Drawing.Pen ((GoldBrush 2 254), [float]10)), $plate)
     $g.DrawPath((New-Object System.Drawing.Pen ($line, [float]2)), (RoundRect 20 20 216 216 34))
 
     switch ($Design) {

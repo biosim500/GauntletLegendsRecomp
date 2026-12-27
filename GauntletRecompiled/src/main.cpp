@@ -248,13 +248,14 @@ int main(int, char**) {
         .set_rumble = gauntlet::set_rumble,
         .get_connected_device_info = gauntlet::get_connected_device_info,
     };
-    ultramodern::events::callbacks_t events_callbacks{ .gfx_init_callback = on_gfx_init };
+    ultramodern::events::callbacks_t events_callbacks{ .vi_callback = gauntlet::achievements::on_vi, .gfx_init_callback = on_gfx_init };
     ultramodern::error_handling::callbacks_t error_callbacks{ .message_box = message_box };
     ultramodern::threads::callbacks_t threads_callbacks{};
 
     recomp::start({ 0, 1, 0 }, {}, rsp_callbacks, renderer_callbacks, audio_callbacks, input_callbacks,
         gfx_callbacks, events_callbacks, error_callbacks, threads_callbacks);
 
+    gauntlet::achievements::stop();
     gauntlet::stop_controllers();
     timeEndPeriod(1);
     return EXIT_SUCCESS;

@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include "gauntlet.h"
 #include "gauntlet_config.h"
 #include <string>
 
@@ -28,6 +29,7 @@ namespace {
     constexpr size_t pak_size = 0x8000;       // 32KB, one bank
     constexpr uint32_t block_size = 32;
     constexpr uint32_t block_count = pak_size / block_size;  // addresses 0x000-0x3FF
+    constexpr uint32_t first_data_block = 5 * 8;             // pages 0-4 hold the label, the tables and the note names
     constexpr int32_t PFS_ERR_NOPACK = 1;
 
     std::array<uint8_t, pak_size> pak{};
@@ -122,6 +124,7 @@ extern "C" void __osContRamRead_recomp(uint8_t* rdram, recomp_context* ctx) {
         uint8_t v = address < block_count ? pak[address * block_size + i] : 0;
         MEM_B(i, buffer) = (int8_t)v;
     }
+    if (address >= first_data_block && address < block_count) gauntlet::achievements::on_save_access(false);
     ctx->r2 = 0;
 }
 
@@ -140,6 +143,7 @@ extern "C" void __osContRamWrite_recomp(uint8_t* rdram, recomp_context* ctx) {
     for (uint32_t i = 0; i < block_size; i++) {
         pak[address * block_size + i] = (uint8_t)MEM_B(i, buffer);
     }
+    if (address >= first_data_block) gauntlet::achievements::on_save_access(true);
     save_pak();
     ctx->r2 = 0;
 }

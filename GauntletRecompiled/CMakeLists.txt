@@ -47,6 +47,9 @@ set(RMLUI_TESTS_ENABLED OFF CACHE BOOL "" FORCE)
 set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(${EXT_LIB}/RmlUi ${CMAKE_BINARY_DIR}/RmlUi)
+# Recomp Achievements: talks to RecompLauncher, does nothing without it (src/achievements.cpp).
+add_subdirectory(third_party/RecompAchievements/sdk ${CMAKE_BINARY_DIR}/rl_achievements)
+
 # rdram allocation is provided by this project (TLB aliasing), see src/gauntlet_memory.cpp
 target_compile_definitions(librecomp PRIVATE GAUNTLET_ALLOC)
 
@@ -79,6 +82,7 @@ add_executable(GauntletRecompiled
     src/window_state.cpp
     src/steam_shortcut.cpp
     src/ingame_menu.cpp
+    src/achievements.cpp
     src/ui/ui_renderer_rt64.cpp
     src/app.rc
     src/ui/RmlUi_Renderer_SDL.cpp
@@ -140,6 +144,7 @@ target_link_libraries(GauntletRecompiled PRIVATE
     rt64
     RmlUi::Core
     nfd
+    rl_achievements
     "${EXT_LIB}/freetype-windows-binaries/release static/vs2015-2022/win64/freetype.lib"
 )
 

@@ -22,6 +22,7 @@
 #include "librecomp/game.hpp"
 #include "gauntlet_config.h"
 #include "steam_shortcut.h"
+#include "gauntlet.h"
 #include "gauntlet_bindings.h"
 #include "librecomp/mods.hpp"
 #include "gauntlet_ui.h"
@@ -29,7 +30,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-    const char* project_version = "0.1.0";
+    const char* project_version = gauntlet::program_version;
     const std::u8string game_id = u8"gauntlet.n64.us";
 
     // ---- Strings (pt = Português (Brasil), en = English) ----
